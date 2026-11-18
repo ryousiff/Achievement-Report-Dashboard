@@ -98,12 +98,14 @@ export async function getSystemUserToken(): Promise<string | null> {
 type AdInsightsRow = {
   ad_id?: string;
   adset_id?: string;
+  campaign_id?: string;
   ad_name?: string;
   impressions?: string;
   reach?: string;
   clicks?: string;
   spend?: string;
   actions?: Array<{ action_type?: string; value?: string }>;
+  cost_per_action_type?: Array<{ action_type?: string; value?: string }>;
 };
 
 /** Marker metric written alongside each synced month. Months captured before per-ad scoping
@@ -160,6 +162,24 @@ async function batchFetch<T>(token: string, ids: string[], fields: string): Prom
   return result;
 }
 
+/** Same batched id lookup as batchFetch but fully tolerant: a rejected field, a failed chunk, or
+ * a missing object just yields less data. Enrichment (campaign/adset names, objectives, delivery
+ * status) must never be able to take down the whole ad list. */
+async function batchFetchTolerant<T>(token: string, ids: string[], fields: string): Promise<Record<string, T>> {
+  const result: Record<string, T> = {};
+  for (let i = 0; i < ids.length; i += 50) {
+    try {
+      const res = await graph<Record<string, T | { error?: unknown }>>("", token, { ids: ids.slice(i, i + 50).join(","), fields });
+      for (const [id, value] of Object.entries(res ?? {})) {
+        if (value && typeof value === "object" && !("error" in value)) result[id] = value as T;
+      }
+    } catch {
+      // enrichment only — skip this chunk
+    }
+  }
+  return result;
+}
+
 function adOwnedByScope(adsetPromoted: { page_id?: string; instagram_user_id?: string } | undefined, creative: AdCreativeInfo | undefined, scope: AdScope): boolean {
   if (adsetPromoted) {
     if (adsetPromoted.instagram_user_id && scope.igUserIds.has(adsetPromoted.instagram_user_id)) return true;
@@ -178,6 +198,31 @@ function adOwnedByScope(adsetPromoted: { page_id?: string; instagram_user_id?: s
 
 const MAX_INSIGHT_PAGES = 20;
 
+/** Second, fully-tolerant insights pass asking only for cost_per_action_type, so the enrichment
+ * can never touch the primary metrics request. Stops quietly on the first failed page. */
+async function fetchCostPerActionMap(token: string, adAccountId: string, timeRange: string): Promise<Map<string, AdInsightsRow["cost_per_action_type"]>> {
+  const map = new Map<string, AdInsightsRow["cost_per_action_type"]>();
+  try {
+    let after: string | undefined;
+    for (let page = 0; page < MAX_INSIGHT_PAGES; page++) {
+      const res = await graph<{ data?: AdInsightsRow[]; paging?: { cursors?: { after?: string }; next?: string } }>(`${adAccountId}/insights`, token, {
+        level: "ad",
+        fields: "ad_id,cost_per_action_type",
+        time_range: timeRange,
+        limit: "500",
+        ...(after ? { after } : {}),
+      });
+      for (const row of res.data ?? []) if (row.ad_id) map.set(row.ad_id, row.cost_per_action_type);
+      const next = res.paging?.next ? res.paging.cursors?.after : undefined;
+      if (!next) break;
+      after = next;
+    }
+  } catch {
+    // enrichment only
+  }
+  return map;
+}
+
 export type ScopedAdInsight = {
   metaAdId: string;
   name: string | null;
@@ -189,6 +234,14 @@ export type ScopedAdInsight = {
   reach: number;
   clicks: number;
   actions: AdInsightsRow["actions"];
+  costPerActionType: AdInsightsRow["cost_per_action_type"] | null;
+  /** Enrichment for the ads-report journey view — null whenever Meta rejects the extra lookups. */
+  campaignId: string | null;
+  campaignName: string | null;
+  campaignObjective: string | null;
+  adsetName: string | null;
+  optimizationGoal: string | null;
+  effectiveStatus: string | null;
 };
 
 /** Per-ad insights for a date range (inclusive days), restricted to ads promoting this client's
@@ -247,7 +300,41 @@ async function fetchScopedAdRows(token: string, adAccountId: string, scope: AdSc
       reach: num(row.reach) ?? 0,
       clicks: num(row.clicks) ?? 0,
       actions: row.actions,
+      costPerActionType: null,
+      campaignId: null,
+      campaignName: null,
+      campaignObjective: null,
+      adsetName: null,
+      optimizationGoal: null,
+      effectiveStatus: null,
     });
+  }
+  if (owned.length === 0) return owned;
+
+  // Journey enrichment — every lookup is tolerant: worst case the cards show delivery + spend
+  // without goal/result context, never an empty list.
+  const ownedAdIds = owned.map((ad) => ad.metaAdId).filter(Boolean);
+  const adsetIdByAdId = new Map(rows.filter((r) => r.ad_id && r.adset_id).map((r) => [r.ad_id as string, r.adset_id as string] as const));
+  const ownedAdsetIds = [...new Set(ownedAdIds.map((id) => adsetIdByAdId.get(id)).filter((id): id is string => Boolean(id)))];
+  const [costMap, adDetails, adsetDetails] = await Promise.all([
+    fetchCostPerActionMap(token, adAccountId, timeRange),
+    batchFetchTolerant<{ campaign_id?: string; effective_status?: string }>(token, ownedAdIds, "campaign_id,effective_status"),
+    batchFetchTolerant<{ name?: string; optimization_goal?: string }>(token, ownedAdsetIds, "name,optimization_goal"),
+  ]);
+  const campaignIds = [...new Set(Object.values(adDetails).map((ad) => ad.campaign_id).filter((id): id is string => Boolean(id)))];
+  const campaignDetails = await batchFetchTolerant<{ name?: string; objective?: string }>(token, campaignIds, "name,objective");
+  for (const ad of owned) {
+    ad.costPerActionType = costMap.get(ad.metaAdId) ?? null;
+    const detail = adDetails[ad.metaAdId];
+    ad.effectiveStatus = detail?.effective_status ?? null;
+    ad.campaignId = detail?.campaign_id ?? null;
+    const campaign = ad.campaignId ? campaignDetails[ad.campaignId] : undefined;
+    ad.campaignName = campaign?.name ?? null;
+    ad.campaignObjective = campaign?.objective ?? null;
+    const adsetId = adsetIdByAdId.get(ad.metaAdId);
+    const adset = adsetId ? adsetDetails[adsetId] : undefined;
+    ad.adsetName = adset?.name ?? null;
+    ad.optimizationGoal = adset?.optimization_goal ?? null;
   }
   return owned;
 }

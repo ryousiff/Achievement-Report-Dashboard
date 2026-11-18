@@ -51,7 +51,7 @@ import {
 } from "lucide-react";
 
 type Language = "AR" | "EN";
-type View = "dashboard" | "reports" | "clients" | "accounts" | "settings";
+type View = "dashboard" | "reports" | "clients" | "ads" | "accounts" | "settings";
 type BlockKind = "text" | "kpi" | "chart" | "media" | "notes";
 type Kpi = {
   id: string;
@@ -297,6 +297,7 @@ const copy = {
     dashboard: "الرئيسية",
     reports: "التقارير",
     clients: "العملاء",
+    ads: "الإعلانات",
     accounts: "الحسابات المتصلة",
     settings: "الإعدادات",
     internalReports: "منصة التقارير الداخلية",
@@ -415,6 +416,7 @@ const copy = {
     dashboard: "Dashboard",
     reports: "Reports",
     clients: "Clients",
+    ads: "Ads",
     accounts: "Connected accounts",
     settings: "Settings",
     internalReports: "Internal reporting platform",
@@ -1476,6 +1478,7 @@ export default function Home() {
     { id: "dashboard" as const, icon: LayoutDashboard, label: t.dashboard },
     { id: "reports" as const, icon: FileText, label: t.reports },
     { id: "clients" as const, icon: Users, label: t.clients },
+    { id: "ads" as const, icon: Megaphone, label: t.ads },
     { id: "accounts" as const, icon: Link2, label: t.accounts },
     { id: "settings" as const, icon: Settings, label: t.settings },
   ];
@@ -1504,7 +1507,7 @@ export default function Home() {
         </div>
         <div className="nav-group">
           <div className="nav-title">{t.workspace}</div>
-          {navItems.slice(0, 3).map(({ id, icon: Icon, label }) => (
+          {navItems.slice(0, 4).map(({ id, icon: Icon, label }) => (
             <button
               className={`nav-item ${view === id ? "active" : ""}`}
               key={id}
@@ -1520,7 +1523,7 @@ export default function Home() {
         </div>
         <div className="nav-group">
           <div className="nav-title">{t.management}</div>
-          {navItems.slice(3).map(({ id, icon: Icon, label }) => (
+          {navItems.slice(4).map(({ id, icon: Icon, label }) => (
             <button
               className={`nav-item ${view === id ? "active" : ""}`}
               key={id}
@@ -1644,6 +1647,14 @@ export default function Home() {
               setSelectedClientId(client.id);
             }}
             user={user ?? null}
+          />
+        )}
+        {view === "ads" && (
+          <AdsPage
+            t={t}
+            clients={workspaceClients}
+            selectedClientId={selectedClientId}
+            onSelect={setSelectedClientId}
           />
         )}
         {view === "accounts" && (
@@ -4929,26 +4940,27 @@ function blockSlideRows(block: Block, orientation: SlideOrientation, t: Dictiona
 }
 
 /**
- * Renders one block as one or more slides: first pass renders the rows hidden inside a probe slide,
- * measures each row's height, then packs the rows into as many identical slides as needed so nothing
- * overflows — adding or removing content just re-flows it into extra pages.
+ * Renders prepared slide rows as one or more slides: first pass renders the rows hidden inside a
+ * probe slide, measures each row's height, then packs the rows into as many identical slides as
+ * needed so nothing overflows — adding or removing content just re-flows it into extra pages.
  */
-function BlockSlides({
-  block,
+function MeasuredSlides({
+  rows,
+  container,
   orientation,
   title,
   period,
   footerTitle,
-  t,
+  idPrefix,
 }: {
-  block: Block;
+  rows: React.ReactNode[];
+  container: (count: number) => string;
   orientation: SlideOrientation;
   title: string;
   period: { startText: string; endText: string } | null;
   footerTitle: string;
-  t: Dictionary;
+  idPrefix: string;
 }) {
-  const { rows, container } = useMemo(() => blockSlideRows(block, orientation, t), [block, orientation, t]);
   const [chunks, setChunks] = useState<number[] | null>(null);
   const probeRef = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
@@ -4992,12 +5004,42 @@ function BlockSlides({
         const slice = rows.slice(start, start + count);
         start += count;
         return (
-          <Slide key={`${block.id}-${chunkIndex}`} orientation={orientation} title={title} period={period} footerTitle={footerTitle}>
+          <Slide key={`${idPrefix}-${chunkIndex}`} orientation={orientation} title={title} period={period} footerTitle={footerTitle}>
             <div className={container(count)}>{slice}</div>
           </Slide>
         );
       })}
     </>
+  );
+}
+
+/** Turns a report block into measured slides (see MeasuredSlides). */
+function BlockSlides({
+  block,
+  orientation,
+  title,
+  period,
+  footerTitle,
+  t,
+}: {
+  block: Block;
+  orientation: SlideOrientation;
+  title: string;
+  period: { startText: string; endText: string } | null;
+  footerTitle: string;
+  t: Dictionary;
+}) {
+  const { rows, container } = useMemo(() => blockSlideRows(block, orientation, t), [block, orientation, t]);
+  return (
+    <MeasuredSlides
+      rows={rows}
+      container={container}
+      orientation={orientation}
+      title={title}
+      period={period}
+      footerTitle={footerTitle}
+      idPrefix={String(block.id)}
+    />
   );
 }
 
@@ -5853,8 +5895,23 @@ type AutoSponsoredAd = {
   clicks: number;
 };
 
-function SponsoredAdsSection({ clientId, clientName }: { clientId: string; clientName: string }) {
-  const [monthKey, setMonthKey] = useState(currentMonthKey());
+function SponsoredAdsSection({
+  clientId,
+  clientName,
+  monthKey: controlledMonthKey,
+  onMonthKeyChange,
+}: {
+  clientId: string;
+  clientName: string;
+  monthKey?: string;
+  onMonthKeyChange?: (key: string) => void;
+}) {
+  const [internalMonthKey, setInternalMonthKey] = useState(currentMonthKey());
+  const monthKey = controlledMonthKey ?? internalMonthKey;
+  const setMonthKey = (key: string) => {
+    if (controlledMonthKey === undefined) setInternalMonthKey(key);
+    else onMonthKeyChange?.(key);
+  };
   const { year, month } = parseMonthKey(monthKey);
   const [ads, setAds] = useState<SponsoredAd[]>([]);
   const [autoAds, setAutoAds] = useState<AutoSponsoredAd[]>([]);
@@ -6643,6 +6700,462 @@ function SponsoredAdModal({
       </section>
     </div>
   );
+}
+
+type AdsReportAd = {
+  metaAdId: string | null;
+  sponsoredAdId: string | null;
+  name: string;
+  source: "meta" | "manual";
+  thumbnailUrl: string | null;
+  permalink: string | null;
+  campaignId: string | null;
+  campaignName: string | null;
+  objective: string | null;
+  objectiveLabel: string;
+  optimizationGoal: string | null;
+  effectiveStatus: string | null;
+  spend: number;
+  currency: string | null;
+  reach: number;
+  impressions: number;
+  clicks: number;
+  result: {
+    key: string;
+    label: string;
+    value: number | null;
+    costLabel: string;
+    costPerResult: number | null;
+  };
+};
+
+type AdsReportCampaign = {
+  key: string;
+  name: string;
+  objectiveLabel: string;
+  ads: AdsReportAd[];
+};
+
+type AdsReportResponse = {
+  year: number;
+  month: number;
+  status: "READY" | "UNAVAILABLE" | "ERROR";
+  currency: string | null;
+  campaigns: AdsReportCampaign[];
+  totals: { adsCount: number; spendBhd: number | null; reach: number; impressions: number; clicks: number };
+  budget: { plannedBudget: number; currency: string } | null;
+  summary: AdBudgetSummary | null;
+  bhdRates: Record<string, number>;
+  fxUpdatedAt: string | null;
+};
+
+const adStatusLabels: Record<string, string> = {
+  ACTIVE: "نشط",
+  PAUSED: "متوقف",
+  CAMPAIGN_PAUSED: "متوقف",
+  ADSET_PAUSED: "متوقف",
+  ARCHIVED: "مؤرشف",
+  DELETED: "محذوف",
+};
+
+function formatAdMoney(value: number, currency: string) {
+  return `${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} ${currency}`;
+}
+
+function formatAdSpendBhd(amount: number, currency: string | null, rates: Record<string, number> | undefined) {
+  const converted = convertAdSpendToBhd(amount, currency, rates);
+  return converted === null
+    ? `${formatAdMoney(amount, currency ?? "")} (سعر التحويل غير متاح)`
+    : `${currency === "BHD" ? "" : "≈"}${formatAdMoney(converted, "BHD")}`;
+}
+
+/** Dedicated الإعلانات page: client + month pickers, per-ad journey cards from the ads-report
+ * endpoint, the full sponsored-ads section (same details as the client page), and a slide-based
+ * ads report PDF — replacing the manual Ads Manager screenshots workflow. */
+function AdsPage({
+  t,
+  clients,
+  selectedClientId,
+  onSelect,
+}: {
+  t: Dictionary;
+  clients: WorkspaceClient[];
+  selectedClientId: string | null;
+  onSelect: (id: string) => void;
+}) {
+  const client = clients.find((item) => item.id === selectedClientId) ?? clients[0] ?? null;
+  const [monthKey, setMonthKey] = useState(currentMonthKey());
+  const { year, month } = parseMonthKey(monthKey);
+  const [report, setReport] = useState<AdsReportResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const loadVersion = useRef(0);
+
+  useEffect(() => {
+    if (!client) return;
+    const version = ++loadVersion.current;
+    setLoading(true);
+    setError("");
+    fetch(`/api/clients/${client.id}/ads-report?year=${year}&month=${month}`)
+      .then(async (response) => {
+        if (!response.ok) throw new Error("ADS_REPORT_LOAD_FAILED");
+        return (await response.json()) as AdsReportResponse;
+      })
+      .then((data) => {
+        if (version !== loadVersion.current) return;
+        setReport(data);
+        setError(
+          data.status === "ERROR"
+            ? "تعذر جلب بيانات Meta. تظهر الإدخالات اليدوية فقط؛ القائمة الفارغة لا تعني عدم وجود إعلانات."
+            : data.status === "UNAVAILABLE"
+              ? "بيانات Meta غير متاحة. تحققي من ربط الحساب الإعلاني ورمز System User."
+              : "",
+        );
+      })
+      .catch(() => {
+        if (version !== loadVersion.current) return;
+        setReport(null);
+        setError("تعذر تحميل تقرير الإعلانات. أعيدي المحاولة.");
+      })
+      .finally(() => {
+        if (version === loadVersion.current) setLoading(false);
+      });
+  }, [client?.id, year, month]);
+
+  return (
+    <>
+      <section className="card ads-page">
+        <div className="card-title">
+          <div>
+            <h2>
+              الإعلانات
+              {client && <span className="sponsored-ads-client">{client.name}</span>}
+            </h2>
+            <p>رحلة كل إعلان من الهدف إلى النتيجة والميزانية — بدلاً من لقطات الشاشة من مدير الإعلانات.</p>
+          </div>
+          <div className="sponsored-ads-head-actions">
+            <label className="ad-budget-month-picker">
+              العميل
+              <select value={client?.id ?? ""} onChange={(event) => onSelect(event.target.value)}>
+                {clients.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="ad-budget-month-picker">
+              الشهر
+              <input type="month" value={monthKey} onChange={(event) => setMonthKey(event.target.value)} />
+            </label>
+            <button
+              className="btn primary compact"
+              disabled={!report || report.campaigns.length === 0}
+              onClick={() => setPreviewOpen(true)}
+            >
+              <FileText size={15} />
+              {t.previewExport}
+            </button>
+          </div>
+        </div>
+        {error && <small className="client-error">{error}</small>}
+        {!client ? (
+          <div className="empty-template">
+            <div>
+              <Megaphone size={30} />
+              <strong>لا يوجد عملاء بعد</strong>
+              <span>أضيفي عميلاً من صفحة العملاء أولاً.</span>
+            </div>
+          </div>
+        ) : loading && !report ? (
+          <p className="account-empty">جارٍ التحميل...</p>
+        ) : !report || report.campaigns.length === 0 ? (
+          <div className="empty-template">
+            <div>
+              <Megaphone size={30} />
+              <strong>{error ? "بيانات الإعلانات غير مكتملة" : "لا توجد إعلانات لهذه الفترة"}</strong>
+              <span>{error ? "راجعي التنبيه أعلاه." : "غيّري الشهر أو أضيفي إعلاناً يدوياً من قسم الإعلانات الممولة أدناه."}</span>
+            </div>
+          </div>
+        ) : (
+          report.campaigns.map((campaign) => (
+            <div className="ad-campaign" key={campaign.key}>
+              <div className="ad-campaign-head">
+                <h3>{campaign.name}</h3>
+                <span className="ad-journey-objective">{campaign.objectiveLabel}</span>
+              </div>
+              <div className="ad-journey-grid">
+                {campaign.ads.map((ad) => (
+                  <AdsJourneyCard key={ad.metaAdId ?? ad.sponsoredAdId ?? ad.name} ad={ad} bhdRates={report.bhdRates} />
+                ))}
+              </div>
+            </div>
+          ))
+        )}
+      </section>
+      {client && (
+        <SponsoredAdsSection clientId={client.id} clientName={client.name} monthKey={monthKey} onMonthKeyChange={setMonthKey} />
+      )}
+      {previewOpen && report && client && (
+        <AdsReportPreview
+          t={t}
+          clientName={client.name}
+          clientLogo={client.logoUrl ?? null}
+          year={year}
+          month={month}
+          report={report}
+          onClose={() => setPreviewOpen(false)}
+        />
+      )}
+    </>
+  );
+}
+
+function AdsJourneyCard({ ad, bhdRates }: { ad: AdsReportAd; bhdRates: Record<string, number> | undefined }) {
+  const status = ad.effectiveStatus ? adStatusLabels[ad.effectiveStatus] : null;
+  return (
+    <article className="ad-journey-card">
+      <div className="ad-journey-top">
+        {ad.thumbnailUrl ? (
+          <img className="ad-journey-thumb" src={ad.thumbnailUrl} alt={ad.name} />
+        ) : (
+          <span className="ad-journey-thumb sponsored-ad-thumb-empty">
+            <Megaphone size={18} />
+          </span>
+        )}
+        <div className="ad-journey-heading">
+          <b>{ad.name}</b>
+          <span className="ad-journey-objective">{ad.objectiveLabel}</span>
+        </div>
+        {status && <span className={`sponsored-ad-status ${ad.effectiveStatus === "ACTIVE" ? "active" : "finished"}`}>{status}</span>}
+      </div>
+      <div className="ad-journey-result">
+        <strong>{ad.result.value === null ? "—" : formatSlideValue(ad.result.value.toLocaleString("en-US"))}</strong>
+        <span>{ad.result.label}</span>
+      </div>
+      <div className="ad-journey-stats">
+        <span>
+          الإنفاق <b>{formatAdSpendBhd(ad.spend, ad.currency, bhdRates)}</b>
+        </span>
+        <span>
+          {ad.result.costLabel} <b>{ad.result.costPerResult === null ? "—" : formatAdMoney(ad.result.costPerResult, ad.currency ?? "BHD")}</b>
+        </span>
+        <span>
+          وصول <b>{ad.reach.toLocaleString("en-US")}</b> · نقرات <b>{ad.clicks.toLocaleString("en-US")}</b>
+        </span>
+      </div>
+      {ad.permalink && (
+        <a className="btn quiet compact ad-journey-open" href={ad.permalink} target="_blank" rel="noreferrer">
+          <ExternalLink size={13} />
+          فتح
+        </a>
+      )}
+    </article>
+  );
+}
+
+/** Slide rows for one campaign: grid rows of journey cards (3 per row landscape, 2 portrait). */
+function buildAdJourneyRows(campaign: AdsReportCampaign, orientation: SlideOrientation, bhdRates: Record<string, number> | undefined): React.ReactNode[] {
+  const cols = orientation === "portrait" ? 2 : 3;
+  const rows: React.ReactNode[] = [];
+  for (let index = 0; index < campaign.ads.length; index += cols) {
+    const row = campaign.ads.slice(index, index + cols);
+    rows.push(
+      <div className="ad-row" style={{ ["--cols" as string]: cols }} key={index}>
+        {row.map((ad) => (
+          <article className="ad-card" key={ad.metaAdId ?? ad.sponsoredAdId ?? ad.name}>
+            <div className="ad-card-thumb">
+              {ad.thumbnailUrl ? <img src={ad.thumbnailUrl} alt="" /> : <Megaphone />}
+              <span className="ad-card-src">{ad.source === "meta" ? "Meta" : "يدوي"}</span>
+            </div>
+            <div className="ad-card-main">
+              <div className="ad-card-head">
+                <b>{ad.name}</b>
+                <span className="ad-card-obj">{ad.objectiveLabel}</span>
+              </div>
+              <div className="ad-card-result">
+                <strong>{ad.result.value === null ? "—" : formatSlideValue(ad.result.value.toLocaleString("en-US"))}</strong>
+                <span>{ad.result.label}</span>
+              </div>
+              <div className="ad-card-stats">
+                <span>
+                  الإنفاق <b>{formatAdSpendBhd(ad.spend, ad.currency, bhdRates)}</b>
+                </span>
+                <span>
+                  {ad.result.costLabel} <b>{ad.result.costPerResult === null ? "—" : formatAdMoney(ad.result.costPerResult, ad.currency ?? "BHD")}</b>
+                </span>
+                <span>
+                  وصول <b>{ad.reach.toLocaleString("en-US")}</b>
+                </span>
+                <span>
+                  نقرات <b>{ad.clicks.toLocaleString("en-US")}</b>
+                </span>
+              </div>
+            </div>
+          </article>
+        ))}
+      </div>,
+    );
+  }
+  return rows;
+}
+
+function AdsReportPreview({
+  t,
+  clientName,
+  clientLogo,
+  year,
+  month,
+  report,
+  onClose,
+}: {
+  t: Dictionary;
+  clientName: string;
+  clientLogo: string | null;
+  year: number;
+  month: number;
+  report: AdsReportResponse;
+  onClose: () => void;
+}) {
+  const [orientation, setOrientation] = useState<SlideOrientation>("landscape");
+  const titleLines = ["تقرير الإعلانات", `لشهر ${monthNamesAr[month - 1]} ${year}`];
+  const footerTitle = `${titleLines.join(" ")}${clientName ? ` - ${clientName}` : ""}`;
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const period = analysisPeriodLabel(`${year}-${pad(month)}-01`, `${year}-${pad(month)}-${pad(lastDay)}`);
+  const pageSize = orientation === "portrait" ? "7.5in 13.333in" : "13.333in 7.5in";
+  const printReport = () => {
+    const originalTitle = document.title;
+    document.title = footerTitle;
+    window.addEventListener("afterprint", () => {
+      document.title = originalTitle;
+    }, { once: true });
+    window.print();
+  };
+
+  const summary = report.summary;
+  const overviewKpis: Kpi[] = [
+    { id: "ad-spend", label: "الإنفاق الفعلي (BHD)", value: summary ? `≈${formatSlideValue(Math.round(summary.totalActualSpend).toLocaleString("en-US"))}` : "—" },
+    { id: "ad-count", label: "عدد الإعلانات", value: String(report.totals.adsCount) },
+    { id: "ad-reach", label: "الوصول", value: report.totals.reach.toLocaleString("en-US") },
+    { id: "ad-impressions", label: "مرات الظهور", value: report.totals.impressions.toLocaleString("en-US") },
+    { id: "ad-clicks", label: "النقرات", value: report.totals.clicks.toLocaleString("en-US") },
+  ];
+
+  const preview = (
+    <div
+      className="report-preview-backdrop"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <style media="print">{`@page { size: ${pageSize}; margin: 0; }`}</style>
+      <section className={`report-preview ${orientation}`} dir="rtl">
+        <div className="report-preview-actions">
+          <button className="btn quiet" onClick={onClose}>
+            <X size={16} />
+            {t.cancel}
+          </button>
+          <div className="orientation-picker" aria-label="اتجاه PDF">
+            <button className={orientation === "landscape" ? "active" : ""} onClick={() => setOrientation("landscape")}>
+              أفقي
+            </button>
+            <button className={orientation === "portrait" ? "active" : ""} onClick={() => setOrientation("portrait")}>
+              عمودي
+            </button>
+          </div>
+          <button className="btn primary" onClick={printReport}>
+            <FileText size={16} />
+            {t.previewExport}
+          </button>
+        </div>
+        <article className="slide-deck" key={orientation}>
+          <Slide orientation={orientation} variant="cover" footerTitle={footerTitle}>
+            <div className={`cover-logo${clientLogo ? "" : " brand-fallback"}`}>
+              {clientLogo ? <img src={clientLogo} alt="شعار العميل" /> : <span>KAAN CREATIVE</span>}
+            </div>
+            <h1 className="cover-title">
+              {titleLines.map((line, index) => (
+                <span key={index}>{renderWithLatinDigits(line)}</span>
+              ))}
+            </h1>
+          </Slide>
+          {(() => {
+            const overview = buildKpiRows(overviewKpis, orientation, t);
+            return (
+              <MeasuredSlides
+                rows={overview.rows}
+                container={overview.container}
+                orientation={orientation}
+                title="نظرة عامة على الإعلانات"
+                period={period}
+                footerTitle={footerTitle}
+                idPrefix="ads-overview"
+              />
+            );
+          })()}
+          {report.campaigns.map((campaign) => (
+            <MeasuredSlides
+              key={campaign.key}
+              rows={buildAdJourneyRows(campaign, orientation, report.bhdRates)}
+              container={() => "ad-rows"}
+              orientation={orientation}
+              title={`${campaign.name} · ${campaign.objectiveLabel}`}
+              period={period}
+              footerTitle={footerTitle}
+              idPrefix={`ads-campaign-${campaign.key}`}
+            />
+          ))}
+          {summary && (
+            <Slide orientation={orientation} title="ميزانية الشهر" period={period} footerTitle={footerTitle}>
+              <div className="slide-flow">
+                <div className="kpi-rows count-2 rows-1">
+                  <div className="kpi-row size-lg" style={{ ["--cols" as string]: 4 }}>
+                    {[
+                      { label: "الميزانية المخططة", value: formatAdMoney(summary.plannedBudget, summary.currency) },
+                      { label: "الإنفاق الفعلي", value: formatAdMoney(summary.totalActualSpend, summary.currency) },
+                      { label: "المتبقي", value: formatAdMoney(summary.remainingBudget, summary.currency) },
+                      { label: "نسبة الاستخدام", value: `${summary.budgetUsedPercentage.toFixed(1)}%` },
+                    ].map((item) => (
+                      <div className="kpi" key={item.label}>
+                        <strong className="kpi-value kpi-value-text">{renderWithLatinDigits(item.value)}</strong>
+                        <div className="kpi-label">
+                          <span>{item.label}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="ad-budget-bar">
+                  <div className="ad-budget-bar-track">
+                    <div
+                      className={`ad-budget-bar-fill${summary.isOverBudget ? " over-budget" : ""}`}
+                      style={{ width: `${Math.min(100, Math.max(0, summary.budgetUsedPercentage))}%` }}
+                    />
+                  </div>
+                  <span>
+                    {summary.isOverBudget
+                      ? `تجاوز الميزانية بمقدار ${formatAdMoney(summary.exceededBy, summary.currency)}`
+                      : `${formatAdMoney(summary.remainingBudget, summary.currency)} متبقٍ من الميزانية`}
+                  </span>
+                </div>
+              </div>
+            </Slide>
+          )}
+          <Slide orientation={orientation} variant="closing" footerTitle={footerTitle}>
+            <div className="closing-row">
+              <h1>شكرًا على ثقتكم</h1>
+              <div className="closing-logo kaan-logo-crop">
+                <img src="/Kaan-orange-logo.png" alt="Kaan Creative" />
+              </div>
+            </div>
+          </Slide>
+        </article>
+      </section>
+    </div>
+  );
+  return typeof document !== "undefined" ? createPortal(preview, document.body) : null;
 }
 
 const backfillLabels: Record<string, string> = {
