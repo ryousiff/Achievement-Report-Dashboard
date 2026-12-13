@@ -1642,6 +1642,7 @@ export default function Home() {
             selectedClientId={selectedClientId}
             onSelect={setSelectedClientId}
             onRefresh={refreshClients}
+            onOpenAds={() => setView("ads")}
             onCreated={async (client) => {
               await refreshClients();
               setSelectedClientId(client.id);
@@ -5536,6 +5537,7 @@ function ClientWorkspace({
   selectedClientId,
   onSelect,
   onRefresh,
+  onOpenAds,
   onCreated,
   user,
 }: {
@@ -5545,6 +5547,7 @@ function ClientWorkspace({
   onSelect: (id: string) => void;
   onRefresh: () => Promise<WorkspaceClient[]>;
   onCreated: (client: WorkspaceClient) => Promise<void>;
+  onOpenAds: () => void;
   user: WorkspaceUser | null;
 }) {
   const arabic = t.dashboard === "الرئيسية";
@@ -5793,7 +5796,18 @@ function ClientWorkspace({
           </div>
         </section>
       )}
-      {selectedClient && <SponsoredAdsSection clientId={selectedClient.id} clientName={selectedClient.name} />}
+      {selectedClient && hasFeature(user, "manage_sponsored_ads") && (
+        <section className="card client-ads-shortcut">
+          <div>
+            <h2>{arabic ? "إعلانات العميل" : "Client ads"}</h2>
+            <p>{arabic ? `تابعي نتائج إعلانات ${selectedClient.name} والميزانية والتقارير من صفحة الإعلانات.` : `View ${selectedClient.name}'s ad results, budget and reports on the Ads page.`}</p>
+          </div>
+          <button className="btn primary" onClick={onOpenAds}>
+            <Megaphone size={18} />
+            {arabic ? "عرض إعلانات العميل" : "View client ads"}
+          </button>
+        </section>
+      )}
       <section className="card archived-clients">
         <div className="card-title">
           <div>
@@ -6835,15 +6849,17 @@ function AdsPage({
             <p>رحلة كل إعلان من الهدف إلى النتيجة والميزانية — بدلاً من لقطات الشاشة من مدير الإعلانات.</p>
           </div>
           <div className="sponsored-ads-head-actions">
-            <label className="ad-budget-month-picker">
-              العميل
-              <select value={client?.id ?? ""} onChange={(event) => onSelect(event.target.value)}>
+            <label className="ads-client-picker">
+              <span><Users size={16} aria-hidden="true" /> اختاري العميل</span>
+              <select aria-describedby="ads-client-hint" disabled={clients.length === 0} value={client?.id ?? ""} onChange={(event) => onSelect(event.target.value)}>
+                {clients.length === 0 && <option value="">لا يوجد عملاء</option>}
                 {clients.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.name}
                   </option>
                 ))}
               </select>
+              <small id="ads-client-hint">غيّري العميل لعرض إعلاناته وتقاريره</small>
             </label>
             <label className="ad-budget-month-picker">
               الشهر

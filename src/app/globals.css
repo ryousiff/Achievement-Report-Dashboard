@@ -126,7 +126,17 @@ button { cursor: pointer; border: 0; }
 @media (prefers-reduced-motion: reduce) { .editable-block, .report-kpi-item, .media-grid article, .slide-frame { animation: none; transition: none; } }
 
 /* Ads page: journey cards */
-.ads-page .ad-budget-month-picker select { border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; color: var(--ink); font: inherit; font-size: 12px; max-width: 190px; }
+.ads-client-picker { display: grid; gap: 6px; width: min(280px, 100%); padding: 12px; border: 1px solid #c9afcf; border-radius: 12px; background: #faf6fc; }
+.ads-client-picker > span { display: flex; align-items: center; gap: 7px; color: var(--purple); font-size: 13px; font-weight: 700; }
+.ads-client-picker select { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid #b995c6; border-radius: 8px; background: #fff; color: var(--ink); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.ads-client-picker select:hover { border-color: var(--purple); }
+.ads-client-picker select:focus-visible { outline: 3px solid var(--purple); outline-offset: 3px; }
+.ads-client-picker small { color: var(--muted); font-size: 12px; }
+.client-ads-shortcut { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-top: 18px; }
+.client-ads-shortcut h2 { margin: 0; font-size: 16px; }
+.client-ads-shortcut p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+.ads-page > .card-title { flex-wrap: wrap; }
+.ads-page > .card-title > .sponsored-ads-head-actions { max-width: 100%; }
 .ad-campaign { margin-top: 18px; }
 .ad-campaign + .ad-campaign { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 18px; }
 .ad-campaign-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
