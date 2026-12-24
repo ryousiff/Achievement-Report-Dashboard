@@ -101,6 +101,7 @@ model User {
   reports                Report[]
   sessions               Session[]
   auditLogs              AuditLog[]
+  agreementProgress      ClientAgreementProgress[]
 }
 
 model Session {
@@ -581,8 +582,10 @@ model ClientAgreementProgress {
   itemId      String
   periodIndex Int
   done        Int                 @default(0)
+  updatedById String?
   updatedAt   DateTime            @updatedAt
   item        ClientAgreementItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  updatedBy   User?               @relation(fields: [updatedById], references: [id], onDelete: SetNull)
 
   @@unique([itemId, periodIndex])
 }

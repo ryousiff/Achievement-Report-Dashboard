@@ -3,9 +3,11 @@ import { requireFeature } from "@/lib/access";
 import { agreementPeriods, WHOLE_AGREEMENT } from "@/lib/client-agreements";
 import { db } from "@/lib/db";
 
-/** Sets the delivered count of one MANUAL item, for one agreement month or for the whole agreement. */
+/** Saving an unchanged count is meaningful: it confirms the item is still open and refreshes its date.
+ * Sets the delivered count of one MANUAL item, for one agreement month or for the whole agreement. */
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ agreementId: string }> }) {
-  if (!(await requireFeature(request, "manage_clients"))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const user = await requireFeature(request, "manage_clients");
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { agreementId } = await params;
   const body = (await request.json().catch(() => null)) as { itemId?: unknown; periodIndex?: unknown; done?: unknown } | null;
   const periodIndex = Number(body?.periodIndex);
@@ -17,6 +19,6 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     ? periodIndex >= 0 && periodIndex < agreementPeriods(item.agreement.startDate, item.agreement.endDate).length
     : periodIndex === WHOLE_AGREEMENT;
   if (!valid) return NextResponse.json({ error: "قيمة غير صحيحة." }, { status: 400 });
-  await db.clientAgreementProgress.upsert({ where: { itemId_periodIndex: { itemId: item.id, periodIndex } }, create: { itemId: item.id, periodIndex, done }, update: { done } });
+  await db.clientAgreementProgress.upsert({ where: { itemId_periodIndex: { itemId: item.id, periodIndex } }, create: { itemId: item.id, periodIndex, done, updatedById: user.id }, update: { done, updatedById: user.id } });
   return NextResponse.json({ ok: true });
 }

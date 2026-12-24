@@ -73,6 +73,36 @@ describe("different invoice shapes", () => {
   });
 });
 
+describe("items waiting for confirmation", () => {
+  const confirm = (over: Partial<AgreementRecord["items"][number]>, at: Date, createdAt = d("2026-11-01")) => agreementProgress({ ...agreement([item({ source: "MANUAL", recurrence: "TOTAL", ...over })]), createdAt }, { posts: [], reports: [] }, at).items[0].confirm;
+  const updated = (updatedAt: string, done = 1, periodIndex = WHOLE_AGREEMENT) => ({ progress: [{ periodIndex, done, updatedAt: new Date(updatedAt), updatedBy: "م" }] });
+  it("asks after a quiet week and stops once someone confirms", () => {
+    expect(confirm(updated("2026-12-18T00:00:00Z"), now)).toBeNull();
+    expect(confirm(updated("2026-12-16T00:00:00Z"), now)).toEqual({ periodIndex: -1, value: 1, target: 2, nearEnd: false });
+  });
+  it("does not ask right after an old agreement is entered", () => {
+    expect(confirm({}, now, new Date("2026-12-23T00:00:00Z"))).toBeNull();
+    expect(confirm({}, now)).not.toBeNull();
+  });
+  it("asks sooner near and after the end", () => {
+    const late = new Date("2027-01-28T00:00:00Z");
+    expect(confirm({}, late, late)).toMatchObject({ nearEnd: true });
+    expect(confirm(updated("2027-01-27T00:00:00Z"), late)).toBeNull();
+    expect(confirm(updated("2027-01-25T00:00:00Z"), late)).not.toBeNull();
+    expect(confirm(updated("2027-01-25T00:00:00Z"), d("2027-03-01"))).not.toBeNull();
+  });
+  it("points a monthly item at its first short month and ignores future ones", () => {
+    expect(confirm({ recurrence: "MONTHLY", ...updated("2026-11-20T00:00:00Z", 2, 0) }, now)).toMatchObject({ periodIndex: 1, value: 0 });
+    expect(confirm({ recurrence: "MONTHLY", ...updated("2026-11-10T00:00:00Z", 2, 0) }, new Date("2026-11-29T00:00:00Z"))).toBeNull();
+  });
+  it("skips finished, up-to, automatic and not-started items", () => {
+    expect(confirm(updated("2026-11-02T00:00:00Z", 2), now)).toBeNull();
+    expect(confirm({ recurrence: "UP_TO" }, now)).toBeNull();
+    expect(confirm({ source: "REPORT" }, now)).toBeNull();
+    expect(confirm({}, d("2026-10-01"), d("2026-09-01"))).toBeNull();
+  });
+});
+
 describe("parseAgreementInput", () => {
   const valid = { clientId: "c", title: "إدارة", startDate: "2026-11-01", endDate: "2027-01-31", items: [{ title: "ريلز", quantity: 4, recurrence: "MONTHLY", source: "INSTAGRAM_VIDEO", rate: 900 }], total: 900 };
   it("drops any price sent with the agreement", () => {

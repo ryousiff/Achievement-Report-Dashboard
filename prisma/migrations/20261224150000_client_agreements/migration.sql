@@ -38,6 +38,7 @@ CREATE TABLE "ClientAgreementProgress" (
     "itemId" TEXT NOT NULL,
     "periodIndex" INTEGER NOT NULL,
     "done" INTEGER NOT NULL DEFAULT 0,
+    "updatedById" TEXT,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "ClientAgreementProgress_pkey" PRIMARY KEY ("id")
@@ -60,3 +61,6 @@ ALTER TABLE "ClientAgreementItem" ADD CONSTRAINT "ClientAgreementItem_agreementI
 
 -- AddForeignKey
 ALTER TABLE "ClientAgreementProgress" ADD CONSTRAINT "ClientAgreementProgress_itemId_fkey" FOREIGN KEY ("itemId") REFERENCES "ClientAgreementItem"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ClientAgreementProgress" ADD CONSTRAINT "ClientAgreementProgress_updatedById_fkey" FOREIGN KEY ("updatedById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;

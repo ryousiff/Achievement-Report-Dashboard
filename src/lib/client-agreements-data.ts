@@ -10,7 +10,7 @@ export async function listAgreements(now = new Date()) {
     orderBy: [{ endDate: "asc" }, { createdAt: "asc" }],
     include: {
       client: { select: { id: true, name: true, logoUrl: true, connections: { where: { platform: "INSTAGRAM", sourceAccountId: { not: null } }, select: { lastSuccessfulSyncAt: true } } } },
-      items: { orderBy: { sortOrder: "asc" }, include: { progress: { select: { periodIndex: true, done: true } } } },
+      items: { orderBy: { sortOrder: "asc" }, include: { progress: { select: { periodIndex: true, done: true, updatedAt: true, updatedBy: { select: { name: true, email: true } } } } } },
     },
   });
   return Promise.all(agreements.map(async (agreement) => {
@@ -36,7 +36,7 @@ export async function listAgreements(now = new Date()) {
       // Without a connected, synced account a zero means "unknown", so the page has to say so.
       instagramConnected: client.connections.length > 0,
       instagramSyncedAt: syncs.length ? new Date(Math.max(...syncs.map((date) => date.valueOf()))).toISOString() : null,
-      ...agreementProgress({ ...fields, items }, { posts, reports: reports.map((report) => report.periodStart) }, now),
+      ...agreementProgress({ ...fields, items: items.map((item) => ({ ...item, progress: item.progress.map(({ updatedBy, ...entry }) => ({ ...entry, updatedBy: updatedBy?.name ?? updatedBy?.email ?? null })) })) }, { posts, reports: reports.map((report) => report.periodStart) }, now),
     };
   }));
 }

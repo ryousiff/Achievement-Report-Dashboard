@@ -90,9 +90,10 @@ export function parseAgreementInput(body: unknown): AgreementParseResult {
 }
 
 export type AgreementRecord = {
+  createdAt?: Date;
   startDate: Date;
   endDate: Date;
-  items: Array<{ id: string; title: string; quantity: number; recurrence: AgreementRecurrence; source: AgreementSource; progress: Array<{ periodIndex: number; done: number }> }>;
+  items: Array<{ id: string; title: string; quantity: number; recurrence: AgreementRecurrence; source: AgreementSource; progress: Array<{ periodIndex: number; done: number; updatedAt?: Date; updatedBy?: string | null }> }>;
 };
 export type DeliveredWork = {
   /** The client's own Instagram posts, with Meta's raw media_type. */
@@ -109,6 +110,11 @@ const mediaTypes: Partial<Record<AgreementSource, string[]>> = {
   INSTAGRAM_VIDEO: ["VIDEO", "REELS"],
 };
 
+/** Days without an update before a manual item asks to be confirmed; shorter once the end is close. */
+const CONFIRM_AFTER_DAYS = 7;
+const CONFIRM_AFTER_DAYS_NEAR_END = 2;
+const NEAR_END_DAYS = 7;
+
 function countBetween(dates: Date[], start: Date, end: Date) {
   const until = end.valueOf() + DAY_MS;
   return dates.filter((date) => date >= start && date.valueOf() < until).length;
@@ -119,6 +125,8 @@ export function agreementProgress(agreement: AgreementRecord, work: DeliveredWor
   const periods = agreementPeriods(agreement.startDate, agreement.endDate);
   const finishedPeriods = periods.filter((period) => period.end < today).length;
   const ended = agreement.endDate < today;
+  const nearEnd = agreement.endDate.valueOf() - today.valueOf() < NEAR_END_DAYS * DAY_MS;
+  const started = periods.filter((period) => period.start <= today);
   const items = agreement.items.map((item) => {
     const monthly = item.recurrence === "MONTHLY";
     const types = mediaTypes[item.source];
@@ -134,7 +142,19 @@ export function agreementProgress(agreement: AgreementRecord, work: DeliveredWor
     const agreed = monthly ? item.quantity * periods.length : item.quantity;
     // What should already be delivered: every finished month, or all of it once the agreement ends.
     const due = monthly ? item.quantity * finishedPeriods : ended && !upTo ? item.quantity : 0;
-    return { id: item.id, title: item.title, quantity: item.quantity, recurrence: item.recurrence, source: item.source, byPeriod, done, agreed, remaining: Math.max(0, agreed - done), late: Math.max(0, due - done) };
+    const updates = item.source === "MANUAL" ? item.progress.filter((entry) => entry.updatedAt) : [];
+    const last = updates.reduce<(typeof updates)[number] | null>((latest, entry) => (!latest || entry.updatedAt! > latest.updatedAt! ? entry : latest), null);
+    // The first count staff still owe: the earliest started month that is short, or the whole agreement.
+    // Up-to items are never owed, and automatic items cannot be forgotten.
+    const open = item.source !== "MANUAL" || upTo || !started.length
+      ? null
+      : byPeriod
+        ? started.map((period) => ({ periodIndex: period.index, value: byPeriod[period.index], target: item.quantity })).find((entry) => entry.value < entry.target) ?? null
+        : done < item.quantity ? { periodIndex: WHOLE_AGREEMENT, value: done, target: item.quantity } : null;
+    const quietSince = last?.updatedAt ?? new Date(Math.max(agreement.startDate.valueOf(), agreement.createdAt?.valueOf() ?? 0));
+    const quietDays = (now.valueOf() - quietSince.valueOf()) / DAY_MS;
+    const forgotten = nearEnd ? !last || quietDays >= CONFIRM_AFTER_DAYS_NEAR_END : quietDays >= CONFIRM_AFTER_DAYS;
+    return { confirm: open && forgotten ? { ...open, nearEnd } : null, updatedAt: last?.updatedAt?.toISOString() ?? null, updatedBy: last?.updatedBy ?? null, id: item.id, title: item.title, quantity: item.quantity, recurrence: item.recurrence, source: item.source, byPeriod, done, agreed, remaining: Math.max(0, agreed - done), late: Math.max(0, due - done) };
   });
   const owed = items.filter((item) => item.recurrence !== "UP_TO");
   const agreed = owed.reduce((sum, item) => sum + item.agreed, 0);

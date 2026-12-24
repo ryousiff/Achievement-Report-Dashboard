@@ -609,6 +609,7 @@ export default function Home() {
     [],
   );
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
+  const [followupClientId, setFollowupClientId] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
   const [user, setUser] = useState<WorkspaceUser | null | undefined>(undefined);
@@ -1519,6 +1520,7 @@ export default function Home() {
               onClick={() => {
                 setView(id);
                 if (id === "reports") setSelectedReportId(null);
+                if (id === "followup") setFollowupClientId(null);
               }}
             >
               <Icon className="nav-icon" size={18} />
@@ -1648,6 +1650,10 @@ export default function Home() {
             onSelect={setSelectedClientId}
             onRefresh={refreshClients}
             onOpenAds={() => setView("ads")}
+            onOpenFollowup={(id) => {
+              setFollowupClientId(id);
+              setView("followup");
+            }}
             onCreated={async (client) => {
               await refreshClients();
               setSelectedClientId(client.id);
@@ -1659,6 +1665,8 @@ export default function Home() {
           <ClientFollowup
             clients={workspaceClients}
             arabic={rtl}
+            clientId={followupClientId}
+            onSelectClient={setFollowupClientId}
           />
         )}
         {view === "ads" && (
@@ -5549,6 +5557,7 @@ function ClientWorkspace({
   onSelect,
   onRefresh,
   onOpenAds,
+  onOpenFollowup,
   onCreated,
   user,
 }: {
@@ -5559,6 +5568,7 @@ function ClientWorkspace({
   onRefresh: () => Promise<WorkspaceClient[]>;
   onCreated: (client: WorkspaceClient) => Promise<void>;
   onOpenAds: () => void;
+  onOpenFollowup: (clientId: string) => void;
   user: WorkspaceUser | null;
 }) {
   const arabic = t.dashboard === "الرئيسية";
@@ -5753,6 +5763,13 @@ function ClientWorkspace({
                     </small>
                   </span>
                   {client.id === selectedClientId && <CheckCircle2 size={19} />}
+                </button>
+                <button
+                  className="btn primary compact"
+                  onClick={() => onOpenFollowup(client.id)}
+                >
+                  <ClipboardList size={14} />
+                  {arabic ? "المتابعة" : "Follow-up"}
                 </button>
                 <button
                   className="btn quiet compact"

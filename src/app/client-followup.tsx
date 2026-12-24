@@ -1,10 +1,10 @@
 "use client";
 
 import { type FormEvent, useEffect, useState } from "react";
-import { AlertCircle, Check, CheckCircle2, ClipboardList, Copy as CopyIcon, Plus, Save, Settings, Trash2, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, Check, CheckCircle2, ClipboardList, Copy as CopyIcon, Plus, Save, Settings, Trash2, Users, X } from "lucide-react";
 import { renewalDates, type AgreementRecurrence, type AgreementSource } from "@/lib/client-agreements";
 
-type FollowupClient = { id: string; name: string };
+type FollowupClient = { id: string; name: string; logoUrl?: string | null };
 type AgreementItem = {
   id: string;
   title: string;
@@ -16,6 +16,9 @@ type AgreementItem = {
   agreed: number;
   remaining: number;
   late: number;
+  confirm: { periodIndex: number; value: number; target: number; nearEnd: boolean } | null;
+  updatedAt: string | null;
+  updatedBy: string | null;
 };
 type Agreement = {
   id: string;
@@ -39,20 +42,20 @@ type Agreement = {
 
 const copy = {
   AR: {
-    title: "متابعة العملاء", subtitle: "على شنو اتفقنا مع كل عميل، وين وصلنا، وشنو باقي.", all: "كل العملاء", client: "العميل", add: "إضافة اتفاق", edit: "تعديل الاتفاق", remove: "حذف",
-    loading: "جارٍ التحميل...", loadError: "تعذر تحميل الاتفاقات. أعيدي المحاولة.", saveError: "تعذر الحفظ. أعيدي المحاولة.", empty: "لا يوجد عملاء", emptyHint: "أضيفي عميلاً من صفحة العملاء أولاً.", noAgreement: "ما له اتفاق للحين",
+    title: "متابعة العملاء", subtitle: "اختاري العميل عشان تجوفين اتفاقه، وين وصلنا، وشنو باقي.", all: "كل العملاء", client: "العميل", add: "إضافة اتفاق", edit: "تعديل الاتفاق", remove: "حذف",
+    loading: "جارٍ التحميل...", loadError: "تعذر تحميل الاتفاقات. أعيدي المحاولة.", saveError: "تعذر الحفظ. أعيدي المحاولة.", empty: "لا يوجد عملاء", emptyHint: "أضيفي عميلاً من صفحة العملاء أولاً.", noAgreement: "ما له اتفاق للحين", noAgreementHint: "أضيفي بنود اتفاقه وبيبدأ الحساب.", clientSubtitle: "اتفاقات العميل، وين وصلنا، وشنو باقي.", search: "ابحثي عن عميل", noResults: "ما في عميل بهالاسم",
     done: "المنجز", of: "من", remaining: "الباقي", daysLeft: "الأيام الباقية", late: "متأخر", item: "البند", total: "الإجمالي", complete: "مكتمل", ended: "منتهي", upcoming: "لم يبدأ", onTrack: "ماشي",
     invoice: "فاتورة", notConnected: "حساب Instagram غير مربوط، فالمنشورات ما تنحسب لين ينربط من صفحة الحسابات المتصلة.", notSynced: "حساب Instagram مربوط بس ما تمت مزامنته للحين.", synced: "آخر مزامنة لـ Instagram",
     agreementTitle: "اسم الاتفاق", number: "رقم الفاتورة", start: "البداية", end: "النهاية أو التسليم", notes: "ملاحظات", items: "البنود", itemsHint: "اكتبي أي بند مثل ما هو في اتفاق العميل، بدون مبالغ، واختاري شلون يتابع.", quantity: "العدد", repeat: "طريقة المتابعة", source: "ينحسب من",
-    tickOnly: "علامة تم (بدون عدد)", monthly: "عدد كل شهر", once: "عدد للمدة كلها", upTo: "حد أقصى إذا طلب العميل", upToShort: "حد أقصى", available: "متاح", tick: "تم", notYet: "لم يتم", renew: "تجديد بنفس البنود", addItem: "إضافة بند", cancel: "إلغاء", save: "حفظ", saving: "جارٍ الحفظ...", close: "إغلاق", more: "زيادة", less: "تنقيص", deleteTitle: "حذف الاتفاق؟", deleteBody: "بينحذف الاتفاق وبنوده والأعداد المسجلة يدوياً. التقارير والمنشورات ما تتأثر.",
+    tickOnly: "علامة تم (بدون عدد)", monthly: "عدد كل شهر", once: "عدد للمدة كلها", upTo: "حد أقصى إذا طلب العميل", upToShort: "حد أقصى", available: "متاح", confirmTitle: "يحتاج تأكيد", confirmHint: "بنود يسجلها الموظف وما تحدثت من فترة. خلصت لو للحين؟", stillOpen: "للحين باقي", addOne: "خلص واحد", nearEnd: "المدة قربت تنتهي", overdue: "انتهت المدة", updated: "آخر تحديث", never: "ما تحدث للحين", tick: "تم", notYet: "لم يتم", renew: "تجديد بنفس البنود", addItem: "إضافة بند", cancel: "إلغاء", save: "حفظ", saving: "جارٍ الحفظ...", close: "إغلاق", more: "زيادة", less: "تنقيص", deleteTitle: "حذف الاتفاق؟", deleteBody: "بينحذف الاتفاق وبنوده والأعداد المسجلة يدوياً. التقارير والمنشورات ما تتأثر.",
   },
   EN: {
-    title: "Client follow-up", subtitle: "What we agreed with each client, where we are, and what is left.", all: "All clients", client: "Client", add: "Add agreement", edit: "Edit agreement", remove: "Delete",
-    loading: "Loading...", loadError: "Could not load agreements. Try again.", saveError: "Could not save. Try again.", empty: "No clients", emptyHint: "Add a client from the Clients page first.", noAgreement: "No agreement yet",
+    title: "Client follow-up", subtitle: "Choose a client to see their agreement, where we are, and what is left.", all: "All clients", client: "Client", add: "Add agreement", edit: "Edit agreement", remove: "Delete",
+    loading: "Loading...", loadError: "Could not load agreements. Try again.", saveError: "Could not save. Try again.", empty: "No clients", emptyHint: "Add a client from the Clients page first.", noAgreement: "No agreement yet", noAgreementHint: "Add the agreed items to start tracking.", clientSubtitle: "This client's agreements, where we are, and what is left.", search: "Search clients", noResults: "No client by that name",
     done: "Done", of: "of", remaining: "Left", daysLeft: "Days left", late: "Late", item: "Item", total: "Total", complete: "Complete", ended: "Ended", upcoming: "Not started", onTrack: "On track",
     invoice: "Invoice", notConnected: "Instagram is not connected, so posts are not counted until it is linked from Connected accounts.", notSynced: "Instagram is connected but has not synced yet.", synced: "Last Instagram sync",
     agreementTitle: "Agreement name", number: "Invoice number", start: "Start", end: "End or delivery", notes: "Notes", items: "Items", itemsHint: "Write any item as the client agreed it, without prices, and choose how to track it.", quantity: "Quantity", repeat: "How to track", source: "Counted from",
-    tickOnly: "Done mark (no quantity)", monthly: "Quantity every month", once: "Quantity for the whole period", upTo: "Up to, if the client asks", upToShort: "Up to", available: "available", tick: "Done", notYet: "Not done", renew: "Renew with the same items", addItem: "Add item", cancel: "Cancel", save: "Save", saving: "Saving...", close: "Close", more: "Increase", less: "Decrease", deleteTitle: "Delete agreement?", deleteBody: "The agreement, its items and manual counts will be deleted. Reports and posts are not affected.",
+    tickOnly: "Done mark (no quantity)", monthly: "Quantity every month", once: "Quantity for the whole period", upTo: "Up to, if the client asks", upToShort: "Up to", available: "available", confirmTitle: "Needs confirmation", confirmHint: "Staff-logged items with no recent update. Are they done?", stillOpen: "Still open", addOne: "One more done", nearEnd: "Ending soon", overdue: "Period ended", updated: "Last update", never: "Never updated", tick: "Done", notYet: "Not done", renew: "Renew with the same items", addItem: "Add item", cancel: "Cancel", save: "Save", saving: "Saving...", close: "Close", more: "Increase", less: "Decrease", deleteTitle: "Delete agreement?", deleteBody: "The agreement, its items and manual counts will be deleted. Reports and posts are not affected.",
   },
 };
 type Copy = (typeof copy)["AR"];
@@ -66,10 +69,82 @@ function formatDay(value: string, arabic: boolean, options: Intl.DateTimeFormatO
   return new Date(value).toLocaleDateString(arabic ? "ar-BH-u-nu-latn" : "en-GB", { timeZone: "UTC", ...options });
 }
 
-export function ClientFollowup({ clients, arabic }: { clients: FollowupClient[]; arabic: boolean }) {
+function lastUpdate(item: AgreementItem, arabic: boolean, t: Copy) {
+  if (!item.updatedAt) return t.never;
+  const date = new Date(item.updatedAt).toLocaleDateString(arabic ? "ar-BH-u-nu-latn" : "en-GB", { day: "numeric", month: "long" });
+  return `${t.updated} ${date}${item.updatedBy ? ` · ${item.updatedBy}` : ""}`;
+}
+
+/** One status for a whole agreement, or for everything open with a client. */
+function StatusBadge({ status, late, remaining, t }: { status: Agreement["status"]; late: number; remaining: number; t: Copy }) {
+  if (remaining === 0) return <span className="followup-badge good"><CheckCircle2 size={12} />{t.complete}</span>;
+  if (late > 0) return <span className="followup-badge late"><AlertCircle size={12} />{t.late} {late}</span>;
+  return <span className={`followup-badge ${status === "ACTIVE" ? "good" : ""}`}>{status === "ENDED" ? t.ended : status === "UPCOMING" ? t.upcoming : t.onTrack}</span>;
+}
+
+function ClientList({ clients, search, agreementsOf, t, onSelect }: { clients: FollowupClient[]; search: string; agreementsOf: (clientId: string) => Agreement[]; t: Copy; onSelect: (id: string) => void }) {
+  const rows = clients
+    .filter((client) => client.name.toLowerCase().includes(search.trim().toLowerCase()))
+    .map((client) => {
+      const all = agreementsOf(client.id);
+      // What matters now: running agreements plus ended ones with work still owed.
+      const open = all.filter((agreement) => agreement.status === "ACTIVE" || (agreement.status === "ENDED" && agreement.late > 0));
+      const current = open.length ? open : all.slice(0, 1);
+      const sum = (field: "agreed" | "done" | "remaining" | "late") => current.reduce((total, agreement) => total + agreement[field], 0);
+      const active = current.filter((agreement) => agreement.status === "ACTIVE");
+      return {
+        client,
+        current,
+        agreed: sum("agreed"),
+        done: sum("done"),
+        remaining: sum("remaining"),
+        late: sum("late"),
+        status: active.length ? "ACTIVE" as const : current[0]?.status ?? "ENDED" as const,
+        daysLeft: active.length ? Math.min(...active.map((agreement) => agreement.daysLeft)) : null,
+        confirm: all.reduce((total, agreement) => total + agreement.items.filter((item) => item.confirm).length, 0),
+      };
+    })
+    .sort((a, b) => Number(b.late > 0) - Number(a.late > 0) || Number(b.confirm > 0) - Number(a.confirm > 0) || Number(b.current.length > 0) - Number(a.current.length > 0) || a.client.name.localeCompare(b.client.name, "ar"));
+  if (rows.length === 0) return (
+    <div className="empty-template">
+      <div>
+        <Users size={30} />
+        <strong>{clients.length ? t.noResults : t.empty}</strong>
+        {clients.length === 0 && <span>{t.emptyHint}</span>}
+      </div>
+    </div>
+  );
+  return (
+    <div className="followup-clients">
+      {rows.map((row) => (
+        <button className="card followup-client" key={row.client.id} onClick={() => onSelect(row.client.id)}>
+          <span className="client-avatar">{row.client.logoUrl ? <img src={row.client.logoUrl} alt="" /> : row.client.name.slice(0, 1)}</span>
+          <span className="followup-client-name">
+            <b>{row.client.name}</b>
+            <small>{row.current.length ? row.current.map((agreement) => agreement.title).join(" · ") : t.noAgreement}</small>
+          </span>
+          {row.current.length > 0 && (
+            <>
+              <span className="followup-client-progress">
+                <small>{row.done} {t.of} {row.agreed}{row.daysLeft !== null && ` · ${t.daysLeft}: ${row.daysLeft}`}</small>
+                <span className="ad-budget-progress-track"><span className="ad-budget-progress-fill" style={{ width: `${row.agreed ? (row.done / row.agreed) * 100 : 100}%` }} /></span>
+              </span>
+              <span className="followup-client-badges">
+                <StatusBadge status={row.status} late={row.late} remaining={row.remaining} t={t} />
+                {row.confirm > 0 && <span className="followup-badge confirm">{t.confirmTitle} {row.confirm}</span>}
+              </span>
+            </>
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function ClientFollowup({ clients, arabic, clientId, onSelectClient }: { clients: FollowupClient[]; arabic: boolean; clientId: string | null; onSelectClient: (id: string | null) => void }) {
   const t = copy[arabic ? "AR" : "EN"];
   const [agreements, setAgreements] = useState<Agreement[] | null>(null);
-  const [clientId, setClientId] = useState("");
+  const [search, setSearch] = useState("");
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<Agreement | { newFor: string } | { renew: Agreement } | null>(null);
   const [deleting, setDeleting] = useState<Agreement | null>(null);
@@ -102,44 +177,56 @@ export function ClientFollowup({ clients, arabic }: { clients: FollowupClient[];
     }
   };
 
-  const shown = (agreements ?? [])
-    .filter((agreement) => !clientId || agreement.client.id === clientId)
-    .sort((a, b) => Number(a.status === "ENDED") - Number(b.status === "ENDED"));
-
+  const saveProgress = (agreementId: string, itemId: string, periodIndex: number, done: number) => void send(`/api/agreements/${agreementId}/progress`, "PUT", { itemId, periodIndex, done });
   // The clients page owns the client list: everyone active there shows up here, agreement or not.
-  const withoutAgreement = clients.filter((client) => (!clientId || client.id === clientId) && !agreements?.some((agreement) => agreement.client.id === client.id));
+  const client = clients.find((entry) => entry.id === clientId) ?? null;
+  const statusOrder = { ACTIVE: 0, UPCOMING: 1, ENDED: 2 };
+  const clientAgreements = (id: string) => (agreements ?? []).filter((agreement) => agreement.client.id === id).sort((a, b) => statusOrder[a.status] - statusOrder[b.status]);
+  const shown = client ? clientAgreements(client.id) : [];
+  const toConfirm = shown.flatMap((agreement) => agreement.items.flatMap((item) => (item.confirm ? [{ agreement, item, confirm: item.confirm }] : [])));
 
   return (
     <>
       <section className="hero">
         <div>
-          <h1>{t.title}</h1>
-          <p>{t.subtitle}</p>
+          {client && <button className="followup-back" onClick={() => onSelectClient(null)}>{arabic ? <ArrowRight size={15} /> : <ArrowLeft size={15} />}{t.all}</button>}
+          <h1>{client?.name ?? t.title}</h1>
+          <p>{client ? t.clientSubtitle : t.subtitle}</p>
         </div>
         <div className="actions">
-          <select className="followup-filter" aria-label={t.client} value={clientId} onChange={(event) => setClientId(event.target.value)}>
-            <option value="">{t.all}</option>
-            {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
-          </select>
-          <button className="btn primary" disabled={clients.length === 0} onClick={() => setEditing({ newFor: clientId })}>
-            <Plus size={16} />
-            {t.add}
-          </button>
+          {client ? (
+            <button className="btn primary" onClick={() => setEditing({ newFor: client.id })}>
+              <Plus size={16} />
+              {t.add}
+            </button>
+          ) : (
+            <input className="followup-search" type="search" aria-label={t.search} placeholder={t.search} value={search} onChange={(event) => setSearch(event.target.value)} />
+          )}
         </div>
       </section>
       {error && <p className="client-error" role="alert">{error}</p>}
       {!agreements ? (
         !error && <p className="account-empty">{t.loading}</p>
-      ) : shown.length + withoutAgreement.length === 0 ? (
-        <div className="empty-template">
-          <div>
-            <ClipboardList size={30} />
-            <strong>{t.empty}</strong>
-            <span>{t.emptyHint}</span>
-          </div>
-        </div>
-      ) : (
+      ) : client ? (
         <div className="followup-list">
+          {toConfirm.length > 0 && (
+            <section className="card followup-confirm">
+              <h2><AlertCircle size={17} />{t.confirmTitle} <span>{toConfirm.length}</span></h2>
+              <p>{t.confirmHint}</p>
+              {toConfirm.map(({ agreement, item, confirm }) => (
+                <div className="followup-confirm-row" key={item.id}>
+                  <div>
+                    <b>{item.title}{confirm.target > 1 && <> <bdi dir="ltr">{confirm.value} / {confirm.target}</bdi></>}</b>
+                    <small>{confirm.nearEnd && `${agreement.status === "ENDED" ? t.overdue : t.nearEnd} · `}{lastUpdate(item, arabic, t)}</small>
+                  </div>
+                  <div className="followup-actions">
+                    <button className="btn primary compact" disabled={busy} aria-label={`${confirm.target > 1 ? t.addOne : t.tick}: ${item.title}`} onClick={() => saveProgress(agreement.id, item.id, confirm.periodIndex, confirm.value + 1)}><Check size={14} />{confirm.target > 1 ? t.addOne : t.tick}</button>
+                    <button className="btn quiet compact" disabled={busy} aria-label={`${t.stillOpen}: ${item.title}`} onClick={() => saveProgress(agreement.id, item.id, confirm.periodIndex, confirm.value)}>{t.stillOpen}</button>
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
           {shown.map((agreement) => (
             <AgreementCard
               key={agreement.id}
@@ -150,19 +237,21 @@ export function ClientFollowup({ clients, arabic }: { clients: FollowupClient[];
               onEdit={() => setEditing(agreement)}
               onRenew={() => setEditing({ renew: agreement })}
               onDelete={() => setDeleting(agreement)}
-              onProgress={(itemId, periodIndex, done) => void send(`/api/agreements/${agreement.id}/progress`, "PUT", { itemId, periodIndex, done })}
+              onProgress={(itemId, periodIndex, done) => saveProgress(agreement.id, itemId, periodIndex, done)}
             />
           ))}
-          {withoutAgreement.map((client) => (
-            <section className="card followup-pending" key={client.id}>
+          {shown.length === 0 && (
+            <div className="empty-template">
               <div>
-                <b>{client.name}</b>
-                <small>{t.noAgreement}</small>
+                <ClipboardList size={30} />
+                <strong>{t.noAgreement}</strong>
+                <span>{t.noAgreementHint}</span>
               </div>
-              <button className="btn quiet compact" onClick={() => setEditing({ newFor: client.id })}><Plus size={14} />{t.add}</button>
-            </section>
-          ))}
+            </div>
+          )}
         </div>
+      ) : (
+        <ClientList clients={clients} search={search} agreementsOf={clientAgreements} t={t} onSelect={onSelectClient} />
       )}
       {editing && (
         <AgreementModal
@@ -205,12 +294,6 @@ function AgreementCard({ agreement, arabic, t, busy, onEdit, onRenew, onDelete, 
   onDelete: () => void;
   onProgress: (itemId: string, periodIndex: number, done: number) => void;
 }) {
-  const complete = agreement.remaining === 0;
-  const badge = complete
-    ? { className: "good", label: t.complete }
-    : agreement.late > 0
-      ? { className: "late", label: `${t.late} ${agreement.late}` }
-      : { className: agreement.status === "ACTIVE" ? "good" : "", label: agreement.status === "ENDED" ? t.ended : agreement.status === "UPCOMING" ? t.upcoming : t.onTrack };
   const usesInstagram = agreement.items.some((item) => item.source.startsWith("INSTAGRAM"));
   const range = [agreement.startDate, agreement.endDate].map((date) => formatDay(date, arabic, { day: "numeric", month: "long", year: "numeric" })).join(" – ");
   const monthLabel = (start: string) => formatDay(start, arabic, start.endsWith("-01") ? { month: "long" } : { day: "numeric", month: "short" });
@@ -232,8 +315,8 @@ function AgreementCard({ agreement, arabic, t, busy, onEdit, onRenew, onDelete, 
     <section className="card followup-card">
       <div className="card-title">
         <div>
-          <h2>{agreement.client.name} <span className={`followup-badge ${badge.className}`}>{badge.className === "late" ? <AlertCircle size={12} /> : complete ? <CheckCircle2 size={12} /> : null}{badge.label}</span></h2>
-          <p>{agreement.title}{agreement.invoiceNumber && <> · {t.invoice} <bdi>{agreement.invoiceNumber}</bdi></>} · {range}</p>
+          <h2>{agreement.title} <StatusBadge status={agreement.status} late={agreement.late} remaining={agreement.remaining} t={t} /></h2>
+          <p>{agreement.invoiceNumber && <>{t.invoice} <bdi>{agreement.invoiceNumber}</bdi> · </>}{range}</p>
         </div>
         <div className="followup-actions">
           <button className="mini" aria-label={t.renew} title={t.renew} onClick={onRenew}><CopyIcon size={14} /></button>
@@ -260,7 +343,7 @@ function AgreementCard({ agreement, arabic, t, busy, onEdit, onRenew, onDelete, 
         </div>
         {agreement.items.map((item) => (
           <div className="followup-row" role="row" key={item.id} style={{ gridTemplateColumns: columns }}>
-            <span role="cell"><b>{item.title}</b><small>{item.recurrence === "UP_TO" && `${t.upToShort} · `}{sourceLabels[arabic ? "AR" : "EN"][item.source]}</small></span>
+            <span role="cell"><b>{item.title}</b><small>{item.recurrence === "UP_TO" && `${t.upToShort} · `}{item.source === "MANUAL" ? lastUpdate(item, arabic, t) : sourceLabels[arabic ? "AR" : "EN"][item.source]}</small></span>
             {periods.map((period) => (
               <span role="cell" key={period.index}>
                 {item.byPeriod && period.started ? counter(item, period.index, item.byPeriod[period.index], item.quantity) : <i>{item.byPeriod ? <bdi dir="ltr">0 / {item.quantity}</bdi> : "—"}</i>}
