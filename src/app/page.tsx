@@ -5823,7 +5823,7 @@ function ClientWorkspace({
         <div className="card-title">
           <div>
             <h2>أرشيف العملاء</h2>
-            <p>يمكنك استعادة العميل أو حذفه نهائياً من هنا.</p>
+            <p>العميل المؤرشف يختفي من كل الأقسام وتبقى بياناته محفوظة. يمكنك استعادته أو حذفه نهائياً من هنا.</p>
           </div>
         </div>
         {archived.length === 0 ? (
@@ -5863,7 +5863,7 @@ function ClientWorkspace({
       {confirmDeleteClient && (
         <ConfirmDialog
           title="حذف العميل نهائياً؟"
-          message={`حذف ${confirmDeleteClient.name} نهائياً؟ سيتم حذف تقاريره وبياناته وحساباته المتزامنة ولا يمكن استعادتها.`}
+          message={`حذف ${confirmDeleteClient.name} نهائياً؟ سيتم حذف تقاريره واتفاقاته وبياناته وحساباته المتزامنة ولا يمكن استعادتها.`}
           confirmLabel="حذف نهائياً"
           cancelLabel={t.cancel}
           onCancel={() => setConfirmDeleteClient(null)}

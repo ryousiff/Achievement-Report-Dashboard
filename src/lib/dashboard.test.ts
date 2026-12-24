@@ -1,12 +1,12 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import { completedReportsLastMonthCount, deduplicateByExternalPostId, mostRecentInstagramSyncAt, newClientsThisMonthCount, reachSeries, totalShares } from "@/lib/dashboard";
+import { completedReportsLastMonthCount, connectedAccounts, connectedInstagramAccountsCount, recentReports, reportsNeedingReviewCount, deduplicateByExternalPostId, mostRecentInstagramSyncAt, newClientsThisMonthCount, reachSeries, totalShares } from "@/lib/dashboard";
 
 const mockDb = vi.hoisted(() => ({
   socialInsightSnapshot: { findMany: vi.fn() },
   socialPost: { findMany: vi.fn() },
   client: { count: vi.fn() },
-  report: { count: vi.fn() },
-  socialConnection: { findFirst: vi.fn() },
+  report: { count: vi.fn(), findMany: vi.fn() },
+  socialConnection: { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn() },
 }));
 
 vi.mock("@/lib/db", () => ({ db: mockDb }));
@@ -139,5 +139,14 @@ describe("mostRecentInstagramSyncAt", () => {
     mockDb.socialConnection.findFirst.mockResolvedValue(null);
 
     expect(await mostRecentInstagramSyncAt()).toBeNull();
+  });
+});
+
+describe("archived clients", () => {
+  it("are left out of every dashboard list and count", async () => {
+    await Promise.all([reportsNeedingReviewCount(), completedReportsLastMonthCount(), recentReports(), connectedAccounts(), connectedInstagramAccountsCount(), mostRecentInstagramSyncAt()]);
+    const calls = [mockDb.report.count, mockDb.report.findMany, mockDb.socialConnection.findMany, mockDb.socialConnection.count, mockDb.socialConnection.findFirst].flatMap((mock) => mock.mock.calls);
+    expect(calls).toHaveLength(6);
+    for (const [args] of calls) expect(args.where.client).toEqual({ active: true });
   });
 });

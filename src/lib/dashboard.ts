@@ -2,6 +2,9 @@ import { InsightPeriodType, ReportStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { completeDailySeries } from "@/lib/report-data";
 
+/** The clients page controls every section: archived clients are left out of all lists and counts. */
+const ofActiveClient = { client: { active: true } };
+
 export function deduplicateByExternalPostId<T extends { externalPostId?: string | null }>(items: T[]): T[] {
   const seen = new Set<string>();
   return items.filter((item) => {
@@ -33,16 +36,17 @@ export async function activeClientsCount() {
 
 /** New clients created within the current calendar month, for the "+N this month" dashboard subtitle. */
 export async function newClientsThisMonthCount() {
-  return db.client.count({ where: { createdAt: { gte: startOfMonth(), lte: endOfMonth() } } });
+  return db.client.count({ where: { active: true, createdAt: { gte: startOfMonth(), lte: endOfMonth() } } });
 }
 
 export async function reportsNeedingReviewCount() {
-  return db.report.count({ where: { status: ReportStatus.NEEDS_REVIEW } });
+  return db.report.count({ where: { ...ofActiveClient, status: ReportStatus.NEEDS_REVIEW } });
 }
 
 export async function completedReportsThisMonthCount() {
   return db.report.count({
     where: {
+      ...ofActiveClient,
       status: { in: [ReportStatus.APPROVED, ReportStatus.EXPORTED] },
       createdAt: { gte: startOfMonth(), lte: endOfMonth() },
     },
@@ -55,6 +59,7 @@ export async function completedReportsLastMonthCount() {
   const lastMonth = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - 1, 1));
   return db.report.count({
     where: {
+      ...ofActiveClient,
       status: { in: [ReportStatus.APPROVED, ReportStatus.EXPORTED] },
       createdAt: { gte: startOfMonth(lastMonth), lte: endOfMonth(lastMonth) },
     },
@@ -62,14 +67,14 @@ export async function completedReportsLastMonthCount() {
 }
 
 export async function connectedInstagramAccountsCount() {
-  return db.socialConnection.count({ where: { platform: "INSTAGRAM" } });
+  return db.socialConnection.count({ where: { ...ofActiveClient, platform: "INSTAGRAM" } });
 }
 
 /** Most recent successful sync across every Instagram connection, for the "last synced N ago"
  * dashboard subtitle. Null when no Instagram connection has ever synced successfully. */
 export async function mostRecentInstagramSyncAt(): Promise<Date | null> {
   const connection = await db.socialConnection.findFirst({
-    where: { platform: "INSTAGRAM", lastSuccessfulSyncAt: { not: null } },
+    where: { ...ofActiveClient, platform: "INSTAGRAM", lastSuccessfulSyncAt: { not: null } },
     orderBy: { lastSuccessfulSyncAt: "desc" },
     select: { lastSuccessfulSyncAt: true },
   });
@@ -78,7 +83,7 @@ export async function mostRecentInstagramSyncAt(): Promise<Date | null> {
 
 export async function recentReports(limit = 5) {
   return db.report.findMany({
-    where: { status: { in: [ReportStatus.NEEDS_REVIEW, ReportStatus.APPROVED, ReportStatus.EXPORTED] } },
+    where: { ...ofActiveClient, status: { in: [ReportStatus.NEEDS_REVIEW, ReportStatus.APPROVED, ReportStatus.EXPORTED] } },
     include: { client: { select: { name: true } } },
     orderBy: { updatedAt: "desc" },
     take: limit,
@@ -87,7 +92,7 @@ export async function recentReports(limit = 5) {
 
 export async function connectedAccounts() {
   return db.socialConnection.findMany({
-    where: { sourceAccountId: { not: null } },
+    where: { ...ofActiveClient, sourceAccountId: { not: null } },
     select: {
       id: true,
       platform: true,

@@ -159,6 +159,7 @@ button { cursor: pointer; border: 0; }
 .followup-filter { min-width: 170px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font-size: 13px; }
 .followup-list { display: grid; gap: 18px; }.followup-list > .followup-card { min-width: 0; }
 .followup-card .card-title h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; font-size: 18px; }
+.followup-pending { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; }.followup-pending b { display: block; font-size: 14px; }.followup-pending small { color: var(--muted); font-size: 12px; }
 .followup-badge { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 99px; background: #f1eef2; color: var(--muted); font-size: 11px; font-weight: 700; }.followup-badge.good { background: #e3f3e8; color: var(--success); }.followup-badge.late { background: #fff0eb; color: #ad3518; }
 .followup-actions { display: flex; gap: 6px; }
 .followup-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }.followup-summary strong { font-size: 18px; }

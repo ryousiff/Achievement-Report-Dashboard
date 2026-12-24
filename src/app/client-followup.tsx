@@ -40,7 +40,7 @@ type Agreement = {
 const copy = {
   AR: {
     title: "متابعة العملاء", subtitle: "على شنو اتفقنا مع كل عميل، وين وصلنا، وشنو باقي.", all: "كل العملاء", client: "العميل", add: "إضافة اتفاق", edit: "تعديل الاتفاق", remove: "حذف",
-    loading: "جارٍ التحميل...", loadError: "تعذر تحميل الاتفاقات. أعيدي المحاولة.", saveError: "تعذر الحفظ. أعيدي المحاولة.", empty: "لا توجد اتفاقات", emptyHint: "أضيفي بنود الفاتورة وبيبدأ الحساب.",
+    loading: "جارٍ التحميل...", loadError: "تعذر تحميل الاتفاقات. أعيدي المحاولة.", saveError: "تعذر الحفظ. أعيدي المحاولة.", empty: "لا يوجد عملاء", emptyHint: "أضيفي عميلاً من صفحة العملاء أولاً.", noAgreement: "ما له اتفاق للحين",
     done: "المنجز", of: "من", remaining: "الباقي", daysLeft: "الأيام الباقية", late: "متأخر", item: "البند", total: "الإجمالي", complete: "مكتمل", ended: "منتهي", upcoming: "لم يبدأ", onTrack: "ماشي",
     invoice: "فاتورة", notConnected: "حساب Instagram غير مربوط، فالمنشورات ما تنحسب لين ينربط من صفحة الحسابات المتصلة.", notSynced: "حساب Instagram مربوط بس ما تمت مزامنته للحين.", synced: "آخر مزامنة لـ Instagram",
     agreementTitle: "اسم الاتفاق", number: "رقم الفاتورة", start: "البداية", end: "النهاية", notes: "ملاحظات", items: "البنود", itemsHint: "بدون مبالغ. اختاري من وين ينحسب كل بند.", quantity: "العدد", repeat: "التكرار", source: "ينحسب من",
@@ -48,7 +48,7 @@ const copy = {
   },
   EN: {
     title: "Client follow-up", subtitle: "What we agreed with each client, where we are, and what is left.", all: "All clients", client: "Client", add: "Add agreement", edit: "Edit agreement", remove: "Delete",
-    loading: "Loading...", loadError: "Could not load agreements. Try again.", saveError: "Could not save. Try again.", empty: "No agreements", emptyHint: "Add the invoice items to start tracking.",
+    loading: "Loading...", loadError: "Could not load agreements. Try again.", saveError: "Could not save. Try again.", empty: "No clients", emptyHint: "Add a client from the Clients page first.", noAgreement: "No agreement yet",
     done: "Done", of: "of", remaining: "Left", daysLeft: "Days left", late: "Late", item: "Item", total: "Total", complete: "Complete", ended: "Ended", upcoming: "Not started", onTrack: "On track",
     invoice: "Invoice", notConnected: "Instagram is not connected, so posts are not counted until it is linked from Connected accounts.", notSynced: "Instagram is connected but has not synced yet.", synced: "Last Instagram sync",
     agreementTitle: "Agreement name", number: "Invoice number", start: "Start", end: "End", notes: "Notes", items: "Items", itemsHint: "No prices. Choose where each item is counted from.", quantity: "Quantity", repeat: "Repeats", source: "Counted from",
@@ -71,7 +71,7 @@ export function ClientFollowup({ clients, arabic }: { clients: FollowupClient[];
   const [agreements, setAgreements] = useState<Agreement[] | null>(null);
   const [clientId, setClientId] = useState("");
   const [error, setError] = useState("");
-  const [editing, setEditing] = useState<Agreement | "new" | null>(null);
+  const [editing, setEditing] = useState<Agreement | { newFor: string } | null>(null);
   const [deleting, setDeleting] = useState<Agreement | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -106,6 +106,9 @@ export function ClientFollowup({ clients, arabic }: { clients: FollowupClient[];
     .filter((agreement) => !clientId || agreement.client.id === clientId)
     .sort((a, b) => Number(a.status === "ENDED") - Number(b.status === "ENDED"));
 
+  // The clients page owns the client list: everyone active there shows up here, agreement or not.
+  const withoutAgreement = clients.filter((client) => (!clientId || client.id === clientId) && !agreements?.some((agreement) => agreement.client.id === client.id));
+
   return (
     <>
       <section className="hero">
@@ -118,7 +121,7 @@ export function ClientFollowup({ clients, arabic }: { clients: FollowupClient[];
             <option value="">{t.all}</option>
             {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
           </select>
-          <button className="btn primary" disabled={clients.length === 0} onClick={() => setEditing("new")}>
+          <button className="btn primary" disabled={clients.length === 0} onClick={() => setEditing({ newFor: clientId })}>
             <Plus size={16} />
             {t.add}
           </button>
@@ -127,7 +130,7 @@ export function ClientFollowup({ clients, arabic }: { clients: FollowupClient[];
       {error && <p className="client-error" role="alert">{error}</p>}
       {!agreements ? (
         !error && <p className="account-empty">{t.loading}</p>
-      ) : shown.length === 0 ? (
+      ) : shown.length + withoutAgreement.length === 0 ? (
         <div className="empty-template">
           <div>
             <ClipboardList size={30} />
@@ -149,13 +152,22 @@ export function ClientFollowup({ clients, arabic }: { clients: FollowupClient[];
               onProgress={(itemId, periodIndex, done) => void send(`/api/agreements/${agreement.id}/progress`, "PUT", { itemId, periodIndex, done })}
             />
           ))}
+          {withoutAgreement.map((client) => (
+            <section className="card followup-pending" key={client.id}>
+              <div>
+                <b>{client.name}</b>
+                <small>{t.noAgreement}</small>
+              </div>
+              <button className="btn quiet compact" onClick={() => setEditing({ newFor: client.id })}><Plus size={14} />{t.add}</button>
+            </section>
+          ))}
         </div>
       )}
       {editing && (
         <AgreementModal
-          agreement={editing === "new" ? null : editing}
+          agreement={"newFor" in editing ? null : editing}
           clients={clients}
-          defaultClientId={clientId}
+          defaultClientId={"newFor" in editing ? editing.newFor : ""}
           arabic={arabic}
           t={t}
           onClose={() => setEditing(null)}
