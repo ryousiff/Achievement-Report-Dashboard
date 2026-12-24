@@ -2,6 +2,7 @@
 
 import { Fragment, type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { ClientFollowup } from "./client-followup";
 import { completedPeriod, type ReportPeriod, type ComparisonMode } from "@/lib/report-period";
 import { convertAdSpendToBhd, DEFAULT_SPONSORED_AD_CURRENCY } from "@/lib/sponsored-ads";
 import { DEFAULT_AD_BUDGET_CURRENCY } from "@/lib/ad-budget";
@@ -20,6 +21,7 @@ import {
   BarChart3,
   Bookmark,
   CheckCircle2,
+  ClipboardList,
   Clapperboard,
   Eye,
   ExternalLink,
@@ -51,7 +53,7 @@ import {
 } from "lucide-react";
 
 type Language = "AR" | "EN";
-type View = "dashboard" | "reports" | "clients" | "ads" | "accounts" | "settings";
+type View = "dashboard" | "reports" | "clients" | "followup" | "ads" | "accounts" | "settings";
 type BlockKind = "text" | "kpi" | "chart" | "media" | "notes";
 type Kpi = {
   id: string;
@@ -297,6 +299,7 @@ const copy = {
     dashboard: "الرئيسية",
     reports: "التقارير",
     clients: "العملاء",
+    followup: "متابعة العملاء",
     ads: "الإعلانات",
     accounts: "الحسابات المتصلة",
     settings: "الإعدادات",
@@ -416,6 +419,7 @@ const copy = {
     dashboard: "Dashboard",
     reports: "Reports",
     clients: "Clients",
+    followup: "Client follow-up",
     ads: "Ads",
     accounts: "Connected accounts",
     settings: "Settings",
@@ -1478,6 +1482,7 @@ export default function Home() {
     { id: "dashboard" as const, icon: LayoutDashboard, label: t.dashboard },
     { id: "reports" as const, icon: FileText, label: t.reports },
     { id: "clients" as const, icon: Users, label: t.clients },
+    { id: "followup" as const, icon: ClipboardList, label: t.followup },
     { id: "ads" as const, icon: Megaphone, label: t.ads },
     { id: "accounts" as const, icon: Link2, label: t.accounts },
     { id: "settings" as const, icon: Settings, label: t.settings },
@@ -1507,7 +1512,7 @@ export default function Home() {
         </div>
         <div className="nav-group">
           <div className="nav-title">{t.workspace}</div>
-          {navItems.slice(0, 4).map(({ id, icon: Icon, label }) => (
+          {navItems.slice(0, 5).map(({ id, icon: Icon, label }) => (
             <button
               className={`nav-item ${view === id ? "active" : ""}`}
               key={id}
@@ -1523,7 +1528,7 @@ export default function Home() {
         </div>
         <div className="nav-group">
           <div className="nav-title">{t.management}</div>
-          {navItems.slice(4).map(({ id, icon: Icon, label }) => (
+          {navItems.slice(5).map(({ id, icon: Icon, label }) => (
             <button
               className={`nav-item ${view === id ? "active" : ""}`}
               key={id}
@@ -1648,6 +1653,12 @@ export default function Home() {
               setSelectedClientId(client.id);
             }}
             user={user ?? null}
+          />
+        )}
+        {view === "followup" && (
+          <ClientFollowup
+            clients={workspaceClients}
+            arabic={rtl}
           />
         )}
         {view === "ads" && (
