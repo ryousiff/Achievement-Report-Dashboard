@@ -4,7 +4,7 @@ import { Role } from "@prisma/client";
 const mockGetSessionUser = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/session", () => ({ getSessionUser: mockGetSessionUser }));
 
-import { features, hasFeature, requireAuth, requireFeature, requireRole, roleFeatures } from "@/lib/access";
+import { canManageAgreements, features, hasFeature, requireAuth, requireFeature, requireRole, roleFeatures } from "@/lib/access";
 import type { NextRequest } from "next/server";
 
 const roles = [Role.ADMIN, Role.EDITOR, Role.VIEWER];
@@ -75,5 +75,13 @@ describe("requireRole / requireAuth", () => {
     const user = { id: "u3", email: "a@example.com", name: "A", role: Role.VIEWER };
     mockGetSessionUser.mockResolvedValue(user);
     expect(await requireAuth({} as NextRequest)).toEqual(user);
+  });
+});
+
+describe("canManageAgreements", () => {
+  it("is limited to admins and employees given the permission", () => {
+    expect(canManageAgreements({ role: Role.ADMIN, canManageAgreements: false })).toBe(true);
+    expect(canManageAgreements({ role: Role.EDITOR, canManageAgreements: true })).toBe(true);
+    expect(canManageAgreements({ role: Role.EDITOR, canManageAgreements: false })).toBe(false);
   });
 });

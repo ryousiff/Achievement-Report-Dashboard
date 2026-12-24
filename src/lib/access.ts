@@ -25,7 +25,8 @@ export type Feature = (typeof features)[number];
 
 // Role-based restrictions have been intentionally removed: every authenticated user gets every
 // feature, regardless of ADMIN/EDITOR/VIEWER. The Role enum/column is kept (for display and any
-// future need to reintroduce distinctions), but it no longer affects what a user can do.
+// future need to reintroduce distinctions), but it no longer affects what a user can do, except for
+// client agreements (canManageAgreements below) and the admin rules in /api/users.
 export const roleFeatures: Record<Role, Feature[]> = {
   [Role.ADMIN]: [...features],
   [Role.EDITOR]: [...features],
@@ -47,6 +48,12 @@ export async function requireRole(request: NextRequest, roles: Role[]) {
   const user = await getSessionUser(request);
   if (!user || !roles.includes(user.role as Role)) return null;
   return user;
+}
+
+/** The one exception to "everyone can do everything": what a client agreed to is entered by HR
+ * (a per-user permission only admins can give) or an admin. Marking work delivered stays open to all. */
+export function canManageAgreements(user: { role: string; canManageAgreements: boolean }) {
+  return user.role === Role.ADMIN || user.canManageAgreements;
 }
 
 export async function requireAuth(request: NextRequest) {

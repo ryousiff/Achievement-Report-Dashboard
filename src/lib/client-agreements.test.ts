@@ -113,4 +113,10 @@ describe("parseAgreementInput", () => {
   it.each([[{ clientId: "" }], [{ endDate: "2026-10-01" }], [{ startDate: "2026-02-31" }], [{ items: [] }], [{ endDate: "2099-01-01" }], [{ items: [{ ...valid.items[0], quantity: 0 }] }], [{ items: [{ ...valid.items[0], source: "ZOHO" }] }]])("rejects %j", (change) => {
     expect(parseAgreementInput({ ...valid, ...change }).ok).toBe(false);
   });
+  it("refuses amounts of money but keeps ordinary numbers", () => {
+    const withTitle = (title: string) => parseAgreementInput({ ...valid, items: [{ ...valid.items[0], title }] }).ok;
+    ["إعلان ممول 50 دينار", "إعلان BHD 50.000", "ريلز ٣٠ د.ب", "Ads $100", "Shoot 20 BD"].forEach((title) => expect(withTitle(title)).toBe(false));
+    ["تصوير 8 ساعات", "4 reels", "فيديو 60 ثانية", "حملة دينار الخير", "BDF event 2026"].forEach((title) => expect(withTitle(title)).toBe(true));
+    expect(parseAgreementInput({ ...valid, notes: "الإجمالي 900 BHD" }).ok).toBe(false);
+  });
 });

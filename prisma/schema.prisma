@@ -90,6 +90,8 @@ model User {
   name                   String?
   passwordHash           String?
   role                   Role       @default(EDITOR)
+  /// HR: may add, edit and delete client agreements. Admins always can.
+  canManageAgreements    Boolean    @default(false)
   googleRefreshToken     String?
   googleTokenExpiresAt   DateTime?
   googleSubject          String?    @unique
@@ -102,6 +104,25 @@ model User {
   sessions               Session[]
   auditLogs              AuditLog[]
   agreementProgress      ClientAgreementProgress[]
+  claudeConnections      ClaudeConnection[]
+}
+
+/// One employee's Claude account connected to the dashboard (src/lib/claude-oauth.ts). Only hashes are stored.
+model ClaudeConnection {
+  id                  String    @id @default(cuid())
+  userId              String
+  codeHash            String?   @unique
+  codeChallenge       String
+  codeExpiresAt       DateTime
+  accessHash          String?   @unique
+  accessExpiresAt     DateTime?
+  refreshHash         String?   @unique
+  previousRefreshHash String?   @unique
+  refreshExpiresAt    DateTime?
+  createdAt           DateTime  @default(now())
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model Session {

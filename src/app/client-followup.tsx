@@ -43,7 +43,7 @@ type Agreement = {
 const copy = {
   AR: {
     title: "متابعة العملاء", subtitle: "اختاري العميل عشان تجوفين اتفاقه، وين وصلنا، وشنو باقي.", all: "كل العملاء", client: "العميل", add: "إضافة اتفاق", edit: "تعديل الاتفاق", remove: "حذف",
-    loading: "جارٍ التحميل...", loadError: "تعذر تحميل الاتفاقات. أعيدي المحاولة.", saveError: "تعذر الحفظ. أعيدي المحاولة.", empty: "لا يوجد عملاء", emptyHint: "أضيفي عميلاً من صفحة العملاء أولاً.", noAgreement: "ما له اتفاق للحين", noAgreementHint: "أضيفي بنود اتفاقه وبيبدأ الحساب.", clientSubtitle: "اتفاقات العميل، وين وصلنا، وشنو باقي.", search: "ابحثي عن عميل", noResults: "ما في عميل بهالاسم",
+    loading: "جارٍ التحميل...", loadError: "تعذر تحميل الاتفاقات. أعيدي المحاولة.", saveError: "تعذر الحفظ. أعيدي المحاولة.", empty: "لا يوجد عملاء", emptyHint: "أضيفي عميلاً من صفحة العملاء أولاً.", noAgreement: "ما له اتفاق للحين", noAgreementHint: "أضيفي بنود اتفاقه وبيبدأ الحساب.", noAgreementTeam: "الـHR بيضيف بنود اتفاقه وبيبدأ الحساب.", clientSubtitle: "اتفاقات العميل، وين وصلنا، وشنو باقي.", search: "ابحثي عن عميل", noResults: "ما في عميل بهالاسم",
     done: "المنجز", of: "من", remaining: "الباقي", daysLeft: "الأيام الباقية", late: "متأخر", item: "البند", total: "الإجمالي", complete: "مكتمل", ended: "منتهي", upcoming: "لم يبدأ", onTrack: "ماشي",
     invoice: "فاتورة", notConnected: "حساب Instagram غير مربوط، فالمنشورات ما تنحسب لين ينربط من صفحة الحسابات المتصلة.", notSynced: "حساب Instagram مربوط بس ما تمت مزامنته للحين.", synced: "آخر مزامنة لـ Instagram",
     agreementTitle: "اسم الاتفاق", number: "رقم الفاتورة", start: "البداية", end: "النهاية أو التسليم", notes: "ملاحظات", items: "البنود", itemsHint: "اكتبي أي بند مثل ما هو في اتفاق العميل، بدون مبالغ، واختاري شلون يتابع.", quantity: "العدد", repeat: "طريقة المتابعة", source: "ينحسب من",
@@ -51,7 +51,7 @@ const copy = {
   },
   EN: {
     title: "Client follow-up", subtitle: "Choose a client to see their agreement, where we are, and what is left.", all: "All clients", client: "Client", add: "Add agreement", edit: "Edit agreement", remove: "Delete",
-    loading: "Loading...", loadError: "Could not load agreements. Try again.", saveError: "Could not save. Try again.", empty: "No clients", emptyHint: "Add a client from the Clients page first.", noAgreement: "No agreement yet", noAgreementHint: "Add the agreed items to start tracking.", clientSubtitle: "This client's agreements, where we are, and what is left.", search: "Search clients", noResults: "No client by that name",
+    loading: "Loading...", loadError: "Could not load agreements. Try again.", saveError: "Could not save. Try again.", empty: "No clients", emptyHint: "Add a client from the Clients page first.", noAgreement: "No agreement yet", noAgreementHint: "Add the agreed items to start tracking.", noAgreementTeam: "HR adds the agreed items, then tracking starts.", clientSubtitle: "This client's agreements, where we are, and what is left.", search: "Search clients", noResults: "No client by that name",
     done: "Done", of: "of", remaining: "Left", daysLeft: "Days left", late: "Late", item: "Item", total: "Total", complete: "Complete", ended: "Ended", upcoming: "Not started", onTrack: "On track",
     invoice: "Invoice", notConnected: "Instagram is not connected, so posts are not counted until it is linked from Connected accounts.", notSynced: "Instagram is connected but has not synced yet.", synced: "Last Instagram sync",
     agreementTitle: "Agreement name", number: "Invoice number", start: "Start", end: "End or delivery", notes: "Notes", items: "Items", itemsHint: "Write any item as the client agreed it, without prices, and choose how to track it.", quantity: "Quantity", repeat: "How to track", source: "Counted from",
@@ -141,7 +141,7 @@ function ClientList({ clients, search, agreementsOf, t, onSelect }: { clients: F
   );
 }
 
-export function ClientFollowup({ clients, arabic, clientId, onSelectClient }: { clients: FollowupClient[]; arabic: boolean; clientId: string | null; onSelectClient: (id: string | null) => void }) {
+export function ClientFollowup({ clients, arabic, canManage, clientId, onSelectClient }: { clients: FollowupClient[]; arabic: boolean; canManage: boolean; clientId: string | null; onSelectClient: (id: string | null) => void }) {
   const t = copy[arabic ? "AR" : "EN"];
   const [agreements, setAgreements] = useState<Agreement[] | null>(null);
   const [search, setSearch] = useState("");
@@ -194,7 +194,7 @@ export function ClientFollowup({ clients, arabic, clientId, onSelectClient }: { 
           <p>{client ? t.clientSubtitle : t.subtitle}</p>
         </div>
         <div className="actions">
-          {client ? (
+          {client ? canManage && (
             <button className="btn primary" onClick={() => setEditing({ newFor: client.id })}>
               <Plus size={16} />
               {t.add}
@@ -234,6 +234,7 @@ export function ClientFollowup({ clients, arabic, clientId, onSelectClient }: { 
               arabic={arabic}
               t={t}
               busy={busy}
+              canManage={canManage}
               onEdit={() => setEditing(agreement)}
               onRenew={() => setEditing({ renew: agreement })}
               onDelete={() => setDeleting(agreement)}
@@ -245,7 +246,7 @@ export function ClientFollowup({ clients, arabic, clientId, onSelectClient }: { 
               <div>
                 <ClipboardList size={30} />
                 <strong>{t.noAgreement}</strong>
-                <span>{t.noAgreementHint}</span>
+                <span>{canManage ? t.noAgreementHint : t.noAgreementTeam}</span>
               </div>
             </div>
           )}
@@ -284,11 +285,12 @@ export function ClientFollowup({ clients, arabic, clientId, onSelectClient }: { 
   );
 }
 
-function AgreementCard({ agreement, arabic, t, busy, onEdit, onRenew, onDelete, onProgress }: {
+function AgreementCard({ agreement, arabic, t, busy, canManage, onEdit, onRenew, onDelete, onProgress }: {
   agreement: Agreement;
   arabic: boolean;
   t: Copy;
   busy: boolean;
+  canManage: boolean;
   onEdit: () => void;
   onRenew: () => void;
   onDelete: () => void;
@@ -318,11 +320,11 @@ function AgreementCard({ agreement, arabic, t, busy, onEdit, onRenew, onDelete, 
           <h2>{agreement.title} <StatusBadge status={agreement.status} late={agreement.late} remaining={agreement.remaining} t={t} /></h2>
           <p>{agreement.invoiceNumber && <>{t.invoice} <bdi>{agreement.invoiceNumber}</bdi> · </>}{range}</p>
         </div>
-        <div className="followup-actions">
+        {canManage && <div className="followup-actions">
           <button className="mini" aria-label={t.renew} title={t.renew} onClick={onRenew}><CopyIcon size={14} /></button>
           <button className="mini" aria-label={t.edit} title={t.edit} onClick={onEdit}><Settings size={14} /></button>
           <button className="mini danger" aria-label={t.remove} title={t.remove} onClick={onDelete}><Trash2 size={14} /></button>
-        </div>
+        </div>}
       </div>
       <div className="followup-summary">
         <div className="ad-budget-card"><span>{t.done}</span><strong>{agreement.done} {t.of} {agreement.agreed}</strong></div>

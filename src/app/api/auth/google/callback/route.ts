@@ -1,21 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
+import { pendingConnectionCookie } from "@/lib/claude-oauth";
 import { db } from "@/lib/db";
 import { assertWorkspaceDomain, exchangeSignInCode, parseGoogleSignInState, verifyGoogleIdToken } from "@/lib/google";
 import { createSession, setSessionCookie } from "@/lib/session";
 
-// The redirect target is always this fixed internal path — no user-controlled redirect parameter is ever
-// accepted anywhere in this flow, which is how open redirects are prevented (by construction).
-function redirectToApp(result: "connected" | "error") {
+// The redirect target is always one of two fixed internal paths — the app, or the page for connecting Claude
+// when sign-in started there. No user-controlled redirect target is ever accepted anywhere in this flow,
+// which is how open redirects are prevented (by construction).
+function redirectAfterSignIn(request: NextRequest, result: "connected" | "error") {
   const base = process.env.NEXTAUTH_URL || "http://localhost:3000";
-  return NextResponse.redirect(new URL(`/?google=${result}`, base).toString());
+  const pending = request.cookies.get(pendingConnectionCookie)?.value;
+  const target = new URL(pending ? "/oauth/authorize" : "/", base);
+  if (pending) target.search = pending;
+  target.searchParams.set("google", result);
+  const response = NextResponse.redirect(target.toString());
+  if (pending) response.cookies.set(pendingConnectionCookie, "", { maxAge: 0, path: "/api/auth/google/callback" });
+  return response;
 }
 
 export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get("code");
   const state = request.nextUrl.searchParams.get("state");
   const error = request.nextUrl.searchParams.get("error");
-  if (error || !code || !state) return redirectToApp("error");
+  if (error || !code || !state) return redirectAfterSignIn(request, "error");
 
   try {
     // 1. State: signature + expiry + one-time nonce (see createGoogleSignInState in src/lib/google.ts).
@@ -58,11 +66,11 @@ export async function GET(request: NextRequest) {
     }
 
     const { token, expiresAt } = await createSession(user.id);
-    const response = redirectToApp("connected");
+    const response = redirectAfterSignIn(request, "connected");
     setSessionCookie(response, token, expiresAt);
     return response;
   } catch (callbackError) {
     console.error("GOOGLE SIGN-IN ERROR:", callbackError instanceof Error ? callbackError.message : callbackError);
-    return redirectToApp("error");
+    return redirectAfterSignIn(request, "error");
   }
 }

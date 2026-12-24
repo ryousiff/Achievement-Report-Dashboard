@@ -61,6 +61,9 @@ function day(value: unknown) {
   return Number.isNaN(date.valueOf()) || date.toISOString().slice(0, 10) !== value ? null : date;
 }
 
+const currency = "(?:BHD|BD|USD|SAR|AED|KWD|QAR|OMR|\\$|د\\.\\s?ب|دينار|دنانير|ريال|درهم|دولار|فلس)";
+const amountPattern = new RegExp(`[\\d٠-٩]\\s*${currency}|${currency}\\.?\\s*[\\d٠-٩]`, "i");
+
 export function parseAgreementInput(body: unknown): AgreementParseResult {
   const fail = (error: string): AgreementParseResult => ({ ok: false, error });
   if (!body || typeof body !== "object") return fail("بيانات الاتفاق غير صحيحة.");
@@ -86,6 +89,7 @@ export function parseAgreementInput(body: unknown): AgreementParseResult {
     if (!agreementRecurrences.includes(item.recurrence as AgreementRecurrence) || !agreementSources.includes(item.source as AgreementSource)) return fail(`إعدادات "${itemTitle}" غير صحيحة.`);
     items.push({ ...(typeof item.id === "string" && item.id ? { id: item.id } : {}), title: itemTitle, quantity, recurrence: item.recurrence as AgreementRecurrence, source: item.source as AgreementSource });
   }
+  if ([title, text(raw.notes, 2000), ...items.map((item) => item.title)].some((value) => amountPattern.test(value))) return fail("الاتفاق ينحفظ بدون مبالغ. شيلي المبلغ وخلي وصف الشغل.");
   return { ok: true, data: { clientId, title, invoiceNumber: text(raw.invoiceNumber, 60) || null, startDate, endDate, notes: text(raw.notes, 2000) || null, items } };
 }
 

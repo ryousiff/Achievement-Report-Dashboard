@@ -227,6 +227,7 @@ type WorkspaceUser = {
   name: string | null;
   role: string;
   features?: string[];
+  canManageAgreements?: boolean;
   googleConnected?: boolean;
 };
 type ReportMetadata = {
@@ -1665,6 +1666,7 @@ export default function Home() {
           <ClientFollowup
             clients={workspaceClients}
             arabic={rtl}
+            canManage={Boolean(user?.canManageAgreements)}
             clientId={followupClientId}
             onSelectClient={setFollowupClientId}
           />
@@ -7949,6 +7951,8 @@ type SettingsUser = {
   email: string;
   name: string | null;
   role: "ADMIN" | "EDITOR" | "VIEWER";
+  canManageAgreements: boolean;
+  claudeConnected: boolean;
   createdAt: string;
 };
 
@@ -8010,7 +8014,7 @@ function SettingsPage({
         <AccountSettings t={t} user={user} onSignOut={onSignOut} />
       )}
       {tab === "users" && canManageUsers && (
-        <UsersSettings t={t} setToast={setToast} />
+        <UsersSettings t={t} user={user} setToast={setToast} />
       )}
       {tab === "integrations" && <IntegrationsSettings t={t} user={user} />}
     </section>
@@ -8080,9 +8084,11 @@ function AccountSettings({
 
 function UsersSettings({
   t,
+  user,
   setToast,
 }: {
   t: Dictionary;
+  user: WorkspaceUser;
   setToast: (value: string) => void;
 }) {
   const arabic = t.dashboard === "الرئيسية";
@@ -8149,19 +8155,25 @@ function UsersSettings({
     }
     setSubmitting(false);
   };
-  const changeRole = async (id: string, nextRole: string) => {
+  const isAdmin = user.role === "ADMIN";
+  const changeUser = async (
+    id: string,
+    change: { role: string } | { canManageAgreements: boolean } | "DISCONNECT_CLAUDE",
+  ) => {
     setUpdating(id);
     setError("");
     const response = await fetch("/api/users", {
-      method: "PATCH",
+      method: change === "DISCONNECT_CLAUDE" ? "DELETE" : "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, role: nextRole }),
+      body: JSON.stringify(
+        change === "DISCONNECT_CLAUDE" ? { id } : { id, ...change },
+      ),
     });
     const data = (await response.json()) as { error?: string };
     if (!response.ok)
       setError(
         data.error ??
-          (arabic ? "تعذر تحديث الدور." : "Unable to update the role."),
+          (arabic ? "تعذر تحديث المستخدم." : "Unable to update the user."),
       );
     else await loadUsers();
     setUpdating(null);
@@ -8201,7 +8213,9 @@ function UsersSettings({
             value={role}
             onChange={(event) => setRole(event.target.value as typeof role)}
           >
-            <option value="ADMIN">{roleLabel.ADMIN}</option>
+            <option value="ADMIN" disabled={!isAdmin}>
+              {roleLabel.ADMIN}
+            </option>
             <option value="EDITOR">{roleLabel.EDITOR}</option>
             <option value="VIEWER">{roleLabel.VIEWER}</option>
           </select>
@@ -8242,15 +8256,48 @@ function UsersSettings({
                 <div>
                   <b>{item.name ?? item.email}</b>
                   <small>{item.email}</small>
+                  <label className="settings-user-permission">
+                    <input
+                      type="checkbox"
+                      checked={item.role === "ADMIN" || item.canManageAgreements}
+                      disabled={
+                        !isAdmin ||
+                        item.role === "ADMIN" ||
+                        updating === item.id
+                      }
+                      onChange={(event) =>
+                        void changeUser(item.id, {
+                          canManageAgreements: event.target.checked,
+                        })
+                      }
+                    />
+                    {arabic
+                      ? "يضيف ويعدل اتفاقات العملاء"
+                      : "Adds and edits client agreements"}
+                  </label>
+                  {item.claudeConnected &&
+                    (isAdmin || item.id === user.id) && (
+                      <button
+                        className="settings-user-claude"
+                        disabled={updating === item.id}
+                        onClick={() =>
+                          void changeUser(item.id, "DISCONNECT_CLAUDE")
+                        }
+                      >
+                        {arabic ? "فصل كلود" : "Disconnect Claude"}
+                      </button>
+                    )}
                 </div>
                 <select
                   value={item.role}
-                  disabled={updating === item.id}
+                  disabled={
+                    updating === item.id || (item.role === "ADMIN" && !isAdmin)
+                  }
                   onChange={(event) =>
-                    void changeRole(item.id, event.target.value)
+                    void changeUser(item.id, { role: event.target.value })
                   }
                 >
-                  <option value="ADMIN">{roleLabel.ADMIN}</option>
+                  <option value="ADMIN" disabled={!isAdmin}>{roleLabel.ADMIN}</option>
                   <option value="EDITOR">{roleLabel.EDITOR}</option>
                   <option value="VIEWER">{roleLabel.VIEWER}</option>
                 </select>
