@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agreementPeriods, agreementProgress, parseAgreementInput, WHOLE_AGREEMENT, type AgreementRecord } from "./client-agreements";
+import { agreementPeriods, agreementProgress, parseAgreementInput, renewalDates, WHOLE_AGREEMENT, type AgreementRecord } from "./client-agreements";
 
 const d = (value: string) => new Date(`${value}T00:00:00.000Z`);
 const post = (mediaType: string, at: string) => ({ mediaType, publishedAt: new Date(at) });
@@ -52,6 +52,24 @@ describe("agreementProgress", () => {
   it("ends the day after the last day", () => {
     expect(agreementProgress(agreement([item({})]), { posts: [], reports: [] }, new Date("2027-01-31T23:00:00Z"))).toMatchObject({ status: "ACTIVE", daysLeft: 1 });
     expect(agreementProgress(agreement([item({})]), { posts: [], reports: [] }, d("2027-02-01"))).toMatchObject({ status: "ENDED", daysLeft: 0, late: 6 });
+  });
+});
+
+describe("different invoice shapes", () => {
+  it("counts photo and graphic posts together without reels", () => {
+    const posts = ["IMAGE", "CAROUSEL_ALBUM", "VIDEO"].map((type) => post(type, "2026-11-10T00:00:00Z"));
+    expect(agreementProgress(agreement([item({ source: "INSTAGRAM_STILL" })]), { posts, reports: [] }, now).items[0].byPeriod).toEqual([2, 0, 0]);
+  });
+  it("tracks an up-to item without owing it, even after the end", () => {
+    const result = agreementProgress(agreement([item({ id: "a", source: "MANUAL", recurrence: "UP_TO", progress: [{ periodIndex: WHOLE_AGREEMENT, done: 1 }] }), item({ id: "b", source: "MANUAL", recurrence: "TOTAL", quantity: 1 })]), { posts: [], reports: [] }, d("2027-03-01"));
+    expect(result.items[0]).toMatchObject({ done: 1, agreed: 2, remaining: 1, late: 0 });
+    expect(result).toMatchObject({ agreed: 1, done: 0, remaining: 1, late: 1 });
+  });
+  it("renews whole months by calendar and short jobs by days", () => {
+    const dates = (start: string, end: string) => Object.values(renewalDates(d(start), d(end))).map((date) => date.toISOString().slice(0, 10));
+    expect(dates("2026-12-01", "2026-12-31")).toEqual(["2027-01-01", "2027-01-31"]);
+    expect(dates("2026-11-01", "2027-01-31")).toEqual(["2027-02-01", "2027-04-30"]);
+    expect(dates("2026-10-18", "2026-10-19")).toEqual(["2026-10-20", "2026-10-21"]);
   });
 });
 

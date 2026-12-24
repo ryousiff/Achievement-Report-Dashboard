@@ -526,6 +526,7 @@ model AuditLog {
 
 enum AgreementItemSource {
   INSTAGRAM_POST
+  INSTAGRAM_STILL
   INSTAGRAM_IMAGE
   INSTAGRAM_CAROUSEL
   INSTAGRAM_VIDEO
@@ -536,6 +537,8 @@ enum AgreementItemSource {
 enum AgreementItemRecurrence {
   MONTHLY
   TOTAL
+  // Included only if the client asks ("up to 2 free coverages"): usage is tracked, nothing is owed.
+  UP_TO
 }
 
 // What a client agreed to with the agency (usually one Zoho invoice), used by the "متابعة العملاء"

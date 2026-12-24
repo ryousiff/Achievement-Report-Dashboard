@@ -2,9 +2,9 @@
  * Instagram and report items are counted from data the dashboard already has, so employees only touch
  * the few items nothing else records. Prices are never accepted or stored. */
 
-export const agreementSources = ["INSTAGRAM_POST", "INSTAGRAM_IMAGE", "INSTAGRAM_CAROUSEL", "INSTAGRAM_VIDEO", "REPORT", "MANUAL"] as const;
+export const agreementSources = ["INSTAGRAM_POST", "INSTAGRAM_STILL", "INSTAGRAM_IMAGE", "INSTAGRAM_CAROUSEL", "INSTAGRAM_VIDEO", "REPORT", "MANUAL"] as const;
 export type AgreementSource = (typeof agreementSources)[number];
-export const agreementRecurrences = ["MONTHLY", "TOTAL"] as const;
+export const agreementRecurrences = ["MONTHLY", "TOTAL", "UP_TO"] as const;
 export type AgreementRecurrence = (typeof agreementRecurrences)[number];
 
 /** periodIndex used for the progress of an item agreed once for the whole agreement. */
@@ -36,6 +36,15 @@ export function agreementPeriods(startDate: Date, endDate: Date): AgreementPerio
     const end = new Date(addMonths(startDate, index + 1).valueOf() - DAY_MS);
     periods.push({ index, start, end: end < endDate ? end : endDate });
   }
+}
+
+/** The same length of agreement starting the day after this one ends, for renewing an invoice. */
+export function renewalDates(startDate: Date, endDate: Date) {
+  const start = new Date(endDate.valueOf() + DAY_MS);
+  const months = agreementPeriods(startDate, endDate).length;
+  const wholeMonths = addMonths(startDate, months).valueOf() === start.valueOf();
+  const end = wholeMonths ? new Date(addMonths(start, months).valueOf() - DAY_MS) : new Date(start.valueOf() + endDate.valueOf() - startDate.valueOf());
+  return { start, end };
 }
 
 export type AgreementItemInput = { id?: string; title: string; quantity: number; recurrence: AgreementRecurrence; source: AgreementSource };
@@ -94,6 +103,7 @@ export type DeliveredWork = {
 
 const mediaTypes: Partial<Record<AgreementSource, string[]>> = {
   INSTAGRAM_POST: ["IMAGE", "CAROUSEL_ALBUM", "VIDEO", "REELS"],
+  INSTAGRAM_STILL: ["IMAGE", "CAROUSEL_ALBUM"],
   INSTAGRAM_IMAGE: ["IMAGE"],
   INSTAGRAM_CAROUSEL: ["CAROUSEL_ALBUM"],
   INSTAGRAM_VIDEO: ["VIDEO", "REELS"],
@@ -120,13 +130,15 @@ export function agreementProgress(agreement: AgreementRecord, work: DeliveredWor
     const done = byPeriod
       ? byPeriod.reduce((sum, value) => sum + value, 0)
       : item.source === "MANUAL" ? manual(WHOLE_AGREEMENT) : countBetween(dates, agreement.startDate, agreement.endDate);
+    const upTo = item.recurrence === "UP_TO";
     const agreed = monthly ? item.quantity * periods.length : item.quantity;
     // What should already be delivered: every finished month, or all of it once the agreement ends.
-    const due = monthly ? item.quantity * finishedPeriods : ended ? item.quantity : 0;
+    const due = monthly ? item.quantity * finishedPeriods : ended && !upTo ? item.quantity : 0;
     return { id: item.id, title: item.title, quantity: item.quantity, recurrence: item.recurrence, source: item.source, byPeriod, done, agreed, remaining: Math.max(0, agreed - done), late: Math.max(0, due - done) };
   });
-  const agreed = items.reduce((sum, item) => sum + item.agreed, 0);
-  const remaining = items.reduce((sum, item) => sum + item.remaining, 0);
+  const owed = items.filter((item) => item.recurrence !== "UP_TO");
+  const agreed = owed.reduce((sum, item) => sum + item.agreed, 0);
+  const remaining = owed.reduce((sum, item) => sum + item.remaining, 0);
   return {
     status: ended ? "ENDED" as const : agreement.startDate > today ? "UPCOMING" as const : "ACTIVE" as const,
     // Inclusive of today: an agreement ending today has one day left.

@@ -13,9 +13,9 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   if (typeof body?.itemId !== "string" || !Number.isInteger(periodIndex) || !Number.isInteger(done) || done < 0 || done > 1000) return NextResponse.json({ error: "قيمة غير صحيحة." }, { status: 400 });
   const item = await db.clientAgreementItem.findFirst({ where: { id: body.itemId, agreementId, source: "MANUAL" }, select: { id: true, recurrence: true, agreement: { select: { startDate: true, endDate: true } } } });
   if (!item) return NextResponse.json({ error: "البند غير موجود." }, { status: 404 });
-  const valid = item.recurrence === "TOTAL"
-    ? periodIndex === WHOLE_AGREEMENT
-    : periodIndex >= 0 && periodIndex < agreementPeriods(item.agreement.startDate, item.agreement.endDate).length;
+  const valid = item.recurrence === "MONTHLY"
+    ? periodIndex >= 0 && periodIndex < agreementPeriods(item.agreement.startDate, item.agreement.endDate).length
+    : periodIndex === WHOLE_AGREEMENT;
   if (!valid) return NextResponse.json({ error: "قيمة غير صحيحة." }, { status: 400 });
   await db.clientAgreementProgress.upsert({ where: { itemId_periodIndex: { itemId: item.id, periodIndex } }, create: { itemId: item.id, periodIndex, done }, update: { done } });
   return NextResponse.json({ ok: true });
