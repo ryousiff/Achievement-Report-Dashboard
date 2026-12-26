@@ -65,7 +65,7 @@ async function readiness(reportId: string, blocks: EditableBlock[]) {
 export async function GET(request: NextRequest) {
   if (!hasInternalApiAccess(request) && !(await requireFeature(request, "view_reports"))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const clientId = request.nextUrl.searchParams.get("clientId");
-  const reports = await db.report.findMany({ where: clientId ? { clientId } : undefined, include: { client: { select: { name: true } }, blocks: { orderBy: { position: "asc" } } }, orderBy: { updatedAt: "desc" }, take: 100 });
+  const reports = await db.report.findMany({ where: { client: { active: true }, ...(clientId ? { clientId } : {}) }, include: { client: { select: { name: true } }, blocks: { orderBy: { position: "asc" } } }, orderBy: { updatedAt: "desc" }, take: 100 });
   return NextResponse.json({ reports });
 }
 

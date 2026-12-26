@@ -2,6 +2,7 @@
 
 import { Fragment, type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { ClientFollowup } from "./client-followup";
 import { completedPeriod, type ReportPeriod, type ComparisonMode } from "@/lib/report-period";
 import { convertAdSpendToBhd, DEFAULT_SPONSORED_AD_CURRENCY } from "@/lib/sponsored-ads";
 import { DEFAULT_AD_BUDGET_CURRENCY } from "@/lib/ad-budget";
@@ -20,6 +21,7 @@ import {
   BarChart3,
   Bookmark,
   CheckCircle2,
+  ClipboardList,
   Clapperboard,
   Eye,
   ExternalLink,
@@ -51,7 +53,7 @@ import {
 } from "lucide-react";
 
 type Language = "AR" | "EN";
-type View = "dashboard" | "reports" | "clients" | "ads" | "accounts" | "settings";
+type View = "dashboard" | "reports" | "clients" | "followup" | "ads" | "accounts" | "settings";
 type BlockKind = "text" | "kpi" | "chart" | "media" | "notes";
 type Kpi = {
   id: string;
@@ -225,6 +227,7 @@ type WorkspaceUser = {
   name: string | null;
   role: string;
   features?: string[];
+  canManageAgreements?: boolean;
   googleConnected?: boolean;
 };
 type ReportMetadata = {
@@ -297,6 +300,7 @@ const copy = {
     dashboard: "الرئيسية",
     reports: "التقارير",
     clients: "العملاء",
+    followup: "متابعة العملاء",
     ads: "الإعلانات",
     accounts: "الحسابات المتصلة",
     settings: "الإعدادات",
@@ -416,6 +420,7 @@ const copy = {
     dashboard: "Dashboard",
     reports: "Reports",
     clients: "Clients",
+    followup: "Client follow-up",
     ads: "Ads",
     accounts: "Connected accounts",
     settings: "Settings",
@@ -605,6 +610,7 @@ export default function Home() {
     [],
   );
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
+  const [followupClientId, setFollowupClientId] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
   const [user, setUser] = useState<WorkspaceUser | null | undefined>(undefined);
@@ -1478,6 +1484,7 @@ export default function Home() {
     { id: "dashboard" as const, icon: LayoutDashboard, label: t.dashboard },
     { id: "reports" as const, icon: FileText, label: t.reports },
     { id: "clients" as const, icon: Users, label: t.clients },
+    { id: "followup" as const, icon: ClipboardList, label: t.followup },
     { id: "ads" as const, icon: Megaphone, label: t.ads },
     { id: "accounts" as const, icon: Link2, label: t.accounts },
     { id: "settings" as const, icon: Settings, label: t.settings },
@@ -1507,13 +1514,14 @@ export default function Home() {
         </div>
         <div className="nav-group">
           <div className="nav-title">{t.workspace}</div>
-          {navItems.slice(0, 4).map(({ id, icon: Icon, label }) => (
+          {navItems.slice(0, 5).map(({ id, icon: Icon, label }) => (
             <button
               className={`nav-item ${view === id ? "active" : ""}`}
               key={id}
               onClick={() => {
                 setView(id);
                 if (id === "reports") setSelectedReportId(null);
+                if (id === "followup") setFollowupClientId(null);
               }}
             >
               <Icon className="nav-icon" size={18} />
@@ -1523,7 +1531,7 @@ export default function Home() {
         </div>
         <div className="nav-group">
           <div className="nav-title">{t.management}</div>
-          {navItems.slice(4).map(({ id, icon: Icon, label }) => (
+          {navItems.slice(5).map(({ id, icon: Icon, label }) => (
             <button
               className={`nav-item ${view === id ? "active" : ""}`}
               key={id}
@@ -1643,11 +1651,24 @@ export default function Home() {
             onSelect={setSelectedClientId}
             onRefresh={refreshClients}
             onOpenAds={() => setView("ads")}
+            onOpenFollowup={(id) => {
+              setFollowupClientId(id);
+              setView("followup");
+            }}
             onCreated={async (client) => {
               await refreshClients();
               setSelectedClientId(client.id);
             }}
             user={user ?? null}
+          />
+        )}
+        {view === "followup" && (
+          <ClientFollowup
+            clients={workspaceClients}
+            arabic={rtl}
+            canManage={Boolean(user?.canManageAgreements)}
+            clientId={followupClientId}
+            onSelectClient={setFollowupClientId}
           />
         )}
         {view === "ads" && (
@@ -5538,6 +5559,7 @@ function ClientWorkspace({
   onSelect,
   onRefresh,
   onOpenAds,
+  onOpenFollowup,
   onCreated,
   user,
 }: {
@@ -5548,6 +5570,7 @@ function ClientWorkspace({
   onRefresh: () => Promise<WorkspaceClient[]>;
   onCreated: (client: WorkspaceClient) => Promise<void>;
   onOpenAds: () => void;
+  onOpenFollowup: (clientId: string) => void;
   user: WorkspaceUser | null;
 }) {
   const arabic = t.dashboard === "الرئيسية";
@@ -5744,6 +5767,13 @@ function ClientWorkspace({
                   {client.id === selectedClientId && <CheckCircle2 size={19} />}
                 </button>
                 <button
+                  className="btn primary compact"
+                  onClick={() => onOpenFollowup(client.id)}
+                >
+                  <ClipboardList size={14} />
+                  {arabic ? "المتابعة" : "Follow-up"}
+                </button>
+                <button
                   className="btn quiet compact"
                   disabled={changing === client.id}
                   onClick={() => void setArchivedState(client.id, false)}
@@ -5812,7 +5842,7 @@ function ClientWorkspace({
         <div className="card-title">
           <div>
             <h2>أرشيف العملاء</h2>
-            <p>يمكنك استعادة العميل أو حذفه نهائياً من هنا.</p>
+            <p>العميل المؤرشف يختفي من كل الأقسام وتبقى بياناته محفوظة. يمكنك استعادته أو حذفه نهائياً من هنا.</p>
           </div>
         </div>
         {archived.length === 0 ? (
@@ -5852,7 +5882,7 @@ function ClientWorkspace({
       {confirmDeleteClient && (
         <ConfirmDialog
           title="حذف العميل نهائياً؟"
-          message={`حذف ${confirmDeleteClient.name} نهائياً؟ سيتم حذف تقاريره وبياناته وحساباته المتزامنة ولا يمكن استعادتها.`}
+          message={`حذف ${confirmDeleteClient.name} نهائياً؟ سيتم حذف تقاريره واتفاقاته وبياناته وحساباته المتزامنة ولا يمكن استعادتها.`}
           confirmLabel="حذف نهائياً"
           cancelLabel={t.cancel}
           onCancel={() => setConfirmDeleteClient(null)}
@@ -7921,6 +7951,8 @@ type SettingsUser = {
   email: string;
   name: string | null;
   role: "ADMIN" | "EDITOR" | "VIEWER";
+  canManageAgreements: boolean;
+  claudeConnected: boolean;
   createdAt: string;
 };
 
@@ -7982,7 +8014,7 @@ function SettingsPage({
         <AccountSettings t={t} user={user} onSignOut={onSignOut} />
       )}
       {tab === "users" && canManageUsers && (
-        <UsersSettings t={t} setToast={setToast} />
+        <UsersSettings t={t} user={user} setToast={setToast} />
       )}
       {tab === "integrations" && <IntegrationsSettings t={t} user={user} />}
     </section>
@@ -8052,9 +8084,11 @@ function AccountSettings({
 
 function UsersSettings({
   t,
+  user,
   setToast,
 }: {
   t: Dictionary;
+  user: WorkspaceUser;
   setToast: (value: string) => void;
 }) {
   const arabic = t.dashboard === "الرئيسية";
@@ -8121,19 +8155,25 @@ function UsersSettings({
     }
     setSubmitting(false);
   };
-  const changeRole = async (id: string, nextRole: string) => {
+  const isAdmin = user.role === "ADMIN";
+  const changeUser = async (
+    id: string,
+    change: { role: string } | { canManageAgreements: boolean } | "DISCONNECT_CLAUDE",
+  ) => {
     setUpdating(id);
     setError("");
     const response = await fetch("/api/users", {
-      method: "PATCH",
+      method: change === "DISCONNECT_CLAUDE" ? "DELETE" : "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, role: nextRole }),
+      body: JSON.stringify(
+        change === "DISCONNECT_CLAUDE" ? { id } : { id, ...change },
+      ),
     });
     const data = (await response.json()) as { error?: string };
     if (!response.ok)
       setError(
         data.error ??
-          (arabic ? "تعذر تحديث الدور." : "Unable to update the role."),
+          (arabic ? "تعذر تحديث المستخدم." : "Unable to update the user."),
       );
     else await loadUsers();
     setUpdating(null);
@@ -8173,7 +8213,9 @@ function UsersSettings({
             value={role}
             onChange={(event) => setRole(event.target.value as typeof role)}
           >
-            <option value="ADMIN">{roleLabel.ADMIN}</option>
+            <option value="ADMIN" disabled={!isAdmin}>
+              {roleLabel.ADMIN}
+            </option>
             <option value="EDITOR">{roleLabel.EDITOR}</option>
             <option value="VIEWER">{roleLabel.VIEWER}</option>
           </select>
@@ -8214,15 +8256,48 @@ function UsersSettings({
                 <div>
                   <b>{item.name ?? item.email}</b>
                   <small>{item.email}</small>
+                  <label className="settings-user-permission">
+                    <input
+                      type="checkbox"
+                      checked={item.role === "ADMIN" || item.canManageAgreements}
+                      disabled={
+                        !isAdmin ||
+                        item.role === "ADMIN" ||
+                        updating === item.id
+                      }
+                      onChange={(event) =>
+                        void changeUser(item.id, {
+                          canManageAgreements: event.target.checked,
+                        })
+                      }
+                    />
+                    {arabic
+                      ? "يضيف ويعدل اتفاقات العملاء"
+                      : "Adds and edits client agreements"}
+                  </label>
+                  {item.claudeConnected &&
+                    (isAdmin || item.id === user.id) && (
+                      <button
+                        className="settings-user-claude"
+                        disabled={updating === item.id}
+                        onClick={() =>
+                          void changeUser(item.id, "DISCONNECT_CLAUDE")
+                        }
+                      >
+                        {arabic ? "فصل كلود" : "Disconnect Claude"}
+                      </button>
+                    )}
                 </div>
                 <select
                   value={item.role}
-                  disabled={updating === item.id}
+                  disabled={
+                    updating === item.id || (item.role === "ADMIN" && !isAdmin)
+                  }
                   onChange={(event) =>
-                    void changeRole(item.id, event.target.value)
+                    void changeUser(item.id, { role: event.target.value })
                   }
                 >
-                  <option value="ADMIN">{roleLabel.ADMIN}</option>
+                  <option value="ADMIN" disabled={!isAdmin}>{roleLabel.ADMIN}</option>
                   <option value="EDITOR">{roleLabel.EDITOR}</option>
                   <option value="VIEWER">{roleLabel.VIEWER}</option>
                 </select>

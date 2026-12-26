@@ -20,10 +20,10 @@ export function setSessionCookie(response: NextResponse, token: string, expiresA
   response.cookies.set(sessionCookieName, token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", expires: expiresAt, path: "/" });
 }
 
-export async function getSessionUser(request: NextRequest) {
+export async function getSessionUser(request: { cookies: { get(name: string): { value: string } | undefined } }) {
   const token = request.cookies.get(sessionCookieName)?.value;
   if (!token) return null;
-  const session = await db.session.findUnique({ where: { tokenHash: tokenHash(token) }, include: { user: { select: { id: true, email: true, name: true, role: true, googleRefreshToken: true } } } });
+  const session = await db.session.findUnique({ where: { tokenHash: tokenHash(token) }, include: { user: { select: { id: true, email: true, name: true, role: true, canManageAgreements: true, googleRefreshToken: true } } } });
   if (!session || session.expiresAt <= new Date()) {
     if (session) await db.session.delete({ where: { id: session.id } });
     return null;

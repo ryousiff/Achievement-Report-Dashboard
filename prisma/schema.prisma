@@ -90,6 +90,8 @@ model User {
   name                   String?
   passwordHash           String?
   role                   Role       @default(EDITOR)
+  /// HR: may add, edit and delete client agreements. Admins always can.
+  canManageAgreements    Boolean    @default(false)
   googleRefreshToken     String?
   googleTokenExpiresAt   DateTime?
   googleSubject          String?    @unique
@@ -101,6 +103,26 @@ model User {
   reports                Report[]
   sessions               Session[]
   auditLogs              AuditLog[]
+  agreementProgress      ClientAgreementProgress[]
+  claudeConnections      ClaudeConnection[]
+}
+
+/// One employee's Claude account connected to the dashboard (src/lib/claude-oauth.ts). Only hashes are stored.
+model ClaudeConnection {
+  id                  String    @id @default(cuid())
+  userId              String
+  codeHash            String?   @unique
+  codeChallenge       String
+  codeExpiresAt       DateTime
+  accessHash          String?   @unique
+  accessExpiresAt     DateTime?
+  refreshHash         String?   @unique
+  previousRefreshHash String?   @unique
+  refreshExpiresAt    DateTime?
+  createdAt           DateTime  @default(now())
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model Session {
@@ -132,6 +154,7 @@ model Client {
   sponsoredAds  SponsoredAd[]
   adBudgets     ClientAdBudget[]
   adInsightSnapshots ClientAdInsightSnapshot[]
+  agreements    ClientAgreement[]
 }
 
 model MetaProfile {
@@ -521,4 +544,69 @@ model AuditLog {
 
   @@index([resource, resourceId])
   @@index([createdAt])
+}
+
+enum AgreementItemSource {
+  INSTAGRAM_POST
+  INSTAGRAM_STILL
+  INSTAGRAM_IMAGE
+  INSTAGRAM_CAROUSEL
+  INSTAGRAM_VIDEO
+  REPORT
+  MANUAL
+}
+
+enum AgreementItemRecurrence {
+  MONTHLY
+  TOTAL
+  // Included only if the client asks ("up to 2 free coverages"): usage is tracked, nothing is owed.
+  UP_TO
+}
+
+// What a client agreed to with the agency (usually one Zoho invoice), used by the "متابعة العملاء"
+// page. Deliberately holds no prices: every employee can open the page.
+model ClientAgreement {
+  id            String                @id @default(cuid())
+  clientId      String
+  title         String
+  invoiceNumber String?
+  // Both dates are UTC midnights and endDate is inclusive.
+  startDate     DateTime
+  endDate       DateTime
+  notes         String?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+  client        Client                @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  items         ClientAgreementItem[]
+
+  @@index([clientId, startDate])
+}
+
+model ClientAgreementItem {
+  id          String                    @id @default(cuid())
+  agreementId String
+  title       String
+  quantity    Int
+  recurrence  AgreementItemRecurrence   @default(MONTHLY)
+  source      AgreementItemSource       @default(MANUAL)
+  sortOrder   Int                       @default(0)
+  agreement   ClientAgreement           @relation(fields: [agreementId], references: [id], onDelete: Cascade)
+  progress    ClientAgreementProgress[]
+
+  @@index([agreementId])
+}
+
+// Hand-entered progress, only for MANUAL items; every other source is counted on read.
+// periodIndex is the zero-based agreement month, or -1 for an item agreed once for the whole period.
+model ClientAgreementProgress {
+  id          String              @id @default(cuid())
+  itemId      String
+  periodIndex Int
+  done        Int                 @default(0)
+  updatedById String?
+  updatedAt   DateTime            @updatedAt
+  item        ClientAgreementItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  updatedBy   User?               @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@unique([itemId, periodIndex])
 }
