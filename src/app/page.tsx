@@ -1650,7 +1650,10 @@ export default function Home() {
             selectedClientId={selectedClientId}
             onSelect={setSelectedClientId}
             onRefresh={refreshClients}
-            onOpenAds={() => setView("ads")}
+            onOpenAds={(id) => {
+              setSelectedClientId(id);
+              setView("ads");
+            }}
             onOpenFollowup={(id) => {
               setFollowupClientId(id);
               setView("followup");
@@ -5552,6 +5555,20 @@ function SignIn({
   );
 }
 
+/** "حسابان متصلان", "4 تقارير": Arabic changes the noun with the number. */
+function countLabel(kind: "accounts" | "reports", count: number, arabic: boolean) {
+  if (!arabic) return `${count} ${kind === "accounts" ? "connected account" : "report"}${count === 1 ? "" : "s"}`;
+  const [none, one, two, few, many, other] =
+    kind === "accounts"
+      ? ["لا توجد حسابات متصلة", "حساب متصل", "حسابان متصلان", "حسابات متصلة", "حسابًا متصلًا", "حساب متصل"]
+      : ["لا توجد تقارير", "تقرير واحد", "تقريران", "تقارير", "تقريرًا", "تقرير"];
+  if (count === 0) return none;
+  const form = new Intl.PluralRules("ar").select(count);
+  if (form === "one") return one;
+  if (form === "two") return two;
+  return `${count} ${form === "few" ? few : form === "many" ? many : other}`;
+}
+
 function ClientWorkspace({
   t,
   clients,
@@ -5569,7 +5586,7 @@ function ClientWorkspace({
   onSelect: (id: string) => void;
   onRefresh: () => Promise<WorkspaceClient[]>;
   onCreated: (client: WorkspaceClient) => Promise<void>;
-  onOpenAds: () => void;
+  onOpenAds: (clientId: string) => void;
   onOpenFollowup: (clientId: string) => void;
   user: WorkspaceUser | null;
 }) {
@@ -5585,6 +5602,10 @@ function ClientWorkspace({
   );
   const [logoUrl, setLogoUrl] = useState("");
   const [logoStatus, setLogoStatus] = useState("");
+  const [logoError, setLogoError] = useState("");
+  const [search, setSearch] = useState("");
+  const query = search.trim().toLowerCase();
+  const shownClients = clients.filter((client) => client.name.toLowerCase().includes(query));
   const [confirmDeleteClient, setConfirmDeleteClient] =
     useState<WorkspaceClient | null>(null);
   const refreshArchived = async () => {
@@ -5599,6 +5620,7 @@ function ClientWorkspace({
   useEffect(() => {
     setLogoUrl(selectedClient?.logoUrl ?? "");
     setLogoStatus("");
+    setLogoError("");
     setError("");
   }, [selectedClient?.id, selectedClient?.logoUrl]);
   const addClient = async () => {
@@ -5625,6 +5647,7 @@ function ClientWorkspace({
   const saveLogo = async (url = logoUrl) => {
     if (!selectedClient) return false;
     setChanging(selectedClient.id);
+    setLogoError("");
     setLogoStatus("");
     const response = await fetch(`/api/clients/${selectedClient.id}`, {
       method: "PATCH",
@@ -5633,7 +5656,7 @@ function ClientWorkspace({
     });
     const data = (await response.json()) as { error?: string };
     if (!response.ok) {
-      setError(data.error ?? "تعذر حفظ شعار العميل.");
+      setLogoError(data.error ?? "تعذر حفظ شعار العميل.");
       setChanging(null);
       return false;
     }
@@ -5645,7 +5668,7 @@ function ClientWorkspace({
   const uploadLogo = (file: File | null) => {
     if (!file) return;
     if (!file.type.startsWith("image/") || file.size > 2 * 1024 * 1024) {
-      setError("اختاري شعاراً بصيغة صورة وحجمه أقل من 2 ميجابايت.");
+      setLogoError("اختاري شعاراً بصيغة صورة وحجمه أقل من 2 ميجابايت.");
       return;
     }
     const reader = new FileReader();
@@ -5654,13 +5677,13 @@ function ClientWorkspace({
       setLogoUrl(url);
       void saveLogo(url);
     };
-    reader.onerror = () => setError("تعذر قراءة الشعار.");
+    reader.onerror = () => setLogoError("تعذر قراءة الشعار.");
     reader.readAsDataURL(file);
   };
   const useMetaLogo = async () => {
     if (!selectedClient) return;
     setChanging(selectedClient.id);
-    setError("");
+    setLogoError("");
     setLogoStatus("");
     const response = await fetch(`/api/clients/${selectedClient.id}`, {
       method: "POST",
@@ -5672,7 +5695,7 @@ function ClientWorkspace({
       error?: string;
     };
     if (!response.ok || !data.client?.logoUrl)
-      setError(data.error ?? "تعذر جلب صورة حساب Instagram من Meta.");
+      setLogoError(data.error ?? "تعذر جلب صورة حساب Instagram من Meta.");
     else {
       setLogoUrl(data.client.logoUrl);
       await onRefresh();
@@ -5703,23 +5726,77 @@ function ClientWorkspace({
     await refreshArchived();
     setChanging(null);
   };
+  const logoSettings = selectedClient && (
+    <div className="client-logo-settings">
+      <b>{arabic ? "شعار العميل في الغلاف" : "Client logo on the cover"}</b>
+      <div className="client-logo-controls">
+        {logoUrl && <img src={logoUrl} alt="معاينة شعار العميل" />}
+        <button
+          className="btn quiet compact"
+          disabled={changing === selectedClient.id}
+          onClick={() => void useMetaLogo()}
+        >
+          <Instagram size={14} />
+          {arabic ? "استخدام صورة Instagram" : "Use Instagram photo"}
+        </button>
+        <label className="btn quiet compact client-logo-file">
+          <ImageIcon size={14} />
+          {arabic ? "اختيار صورة من الجهاز" : "Choose from device"}
+          <input
+            type="file"
+            accept="image/*"
+            disabled={changing === selectedClient.id}
+            onChange={(event) => {
+              uploadLogo(event.target.files?.[0] ?? null);
+              event.target.value = "";
+            }}
+          />
+        </label>
+        <input
+          value={logoUrl}
+          onChange={(event) => setLogoUrl(event.target.value)}
+          placeholder={arabic ? "أو ألصقي رابط صورة" : "Or paste an image link"}
+          aria-label={arabic ? "رابط الشعار" : "Logo link"}
+        />
+        <button
+          className="btn primary compact"
+          disabled={changing === selectedClient.id}
+          onClick={() => void saveLogo()}
+        >
+          <Save size={14} />
+          {arabic ? "حفظ الشعار" : "Save logo"}
+        </button>
+      </div>
+      {logoStatus && <small className="logo-status">{logoStatus}</small>}
+      {logoError && <small className="client-error">{logoError}</small>}
+    </div>
+  );
   return (
     <section>
       <div className="hero">
         <div>
           <h1>{t.clients}</h1>
-          <p>أضيفي العميل هنا، ثم اختاري حساباته من صفحة الحسابات المتصلة.</p>
+          <p>
+            {arabic
+              ? "أضيفي العميل هنا، وافتحي متابعته أو إعلاناته من صفّه مباشرة."
+              : "Add a client here, and open their follow-up or ads from their row."}
+          </p>
         </div>
       </div>
       <div className="client-workspace">
         <aside className="card client-create">
           <h2>{createClientLabel}</h2>
-          <p>{t.clients}</p>
+          <p>
+            {arabic
+              ? "بعد الإنشاء، اربطي حساباته من صفحة الحسابات المتصلة."
+              : "Then link their accounts on the Connected accounts page."}
+          </p>
           <input
             value={name}
             onChange={(event) => setName(event.target.value)}
             onKeyDown={(event) => event.key === "Enter" && void addClient()}
-            placeholder={t.clients}
+            placeholder={arabic ? "اسم العميل" : "Client name"}
+            aria-label={arabic ? "اسم العميل" : "Client name"}
           />
           <button
             className="btn primary full-width"
@@ -5736,36 +5813,55 @@ function ClientWorkspace({
             <div className="empty-template">
               <div>
                 <Users size={34} />
-                <strong>{t.clients}</strong>
-                <span>{t.comingSoon}</span>
+                <strong>{arabic ? "لا يوجد عملاء بعد" : "No clients yet"}</strong>
+                <span>{arabic ? "أضيفي أول عميل من خانة «إنشاء عميل»." : "Add the first one under Create client."}</span>
               </div>
             </div>
           ) : (
-            clients.map((client) => (
-              <div
-                className={`client-row card ${client.id === selectedClientId ? "selected" : ""}`}
-                key={client.id}
+            <div className="client-list-head">
+              <b>
+                {t.clients} ({clients.length})
+              </b>
+              <input
+                className="followup-search"
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder={arabic ? "ابحثي عن عميل" : "Search clients"}
+                aria-label={arabic ? "ابحثي عن عميل" : "Search clients"}
+              />
+            </div>
+          )}
+          {clients.length > 0 && shownClients.length === 0 && (
+            <p className="account-empty">{arabic ? "لا يوجد عميل بهذا الاسم." : "No client by that name."}</p>
+          )}
+          {shownClients.map((client) => (
+            <div
+              className={`client-row card ${client.id === selectedClientId ? "selected" : ""}`}
+              key={client.id}
+            >
+              <button
+                className="client-select"
+                aria-expanded={client.id === selectedClientId}
+                onClick={() => onSelect(client.id)}
               >
-                <button
-                  className="client-select"
-                  onClick={() => onSelect(client.id)}
-                >
-                  <span className="client-avatar">
-                    {client.logoUrl ? (
-                      <img src={client.logoUrl} alt={client.name} />
-                    ) : (
-                      client.name.slice(0, 1)
-                    )}
-                  </span>
-                  <span className="client-details">
-                    <b>{client.name}</b>
-                    <small>
-                      {client.connections?.length ?? 0} {t.accounts} ·{" "}
-                      {client._count?.reports ?? 0} {t.reports}
-                    </small>
-                  </span>
-                  {client.id === selectedClientId && <CheckCircle2 size={19} />}
-                </button>
+                <span className="client-avatar">
+                  {client.logoUrl ? (
+                    <img src={client.logoUrl} alt={client.name} />
+                  ) : (
+                    client.name.slice(0, 1)
+                  )}
+                </span>
+                <span className="client-details">
+                  <b>{client.name}</b>
+                  <small>
+                    {countLabel("accounts", client.connections?.length ?? 0, arabic)} ·{" "}
+                    {countLabel("reports", client._count?.reports ?? 0, arabic)}
+                  </small>
+                </span>
+                {client.id === selectedClientId && <CheckCircle2 size={19} />}
+              </button>
+              <div className="client-row-actions">
                 <button
                   className="btn primary compact"
                   onClick={() => onOpenFollowup(client.id)}
@@ -5773,112 +5869,62 @@ function ClientWorkspace({
                   <ClipboardList size={14} />
                   {arabic ? "المتابعة" : "Follow-up"}
                 </button>
+                {hasFeature(user, "manage_sponsored_ads") && (
+                  <button
+                    className="btn quiet compact"
+                    onClick={() => onOpenAds(client.id)}
+                  >
+                    <Megaphone size={14} />
+                    {t.ads}
+                  </button>
+                )}
                 <button
                   className="btn quiet compact"
                   disabled={changing === client.id}
                   onClick={() => void setArchivedState(client.id, false)}
                 >
-                  أرشفة
+                  {arabic ? "أرشفة" : "Archive"}
                 </button>
               </div>
-            ))
-          )}
+              {client.id === selectedClientId && logoSettings}
+            </div>
+          ))}
         </div>
       </div>
-      {selectedClient && (
-        <section className="card client-logo-settings">
-          <div>
-            <h2>شعار العميل في الغلاف</h2>
-            <p>
-              أضيفي شعاراً من جهازك أو ألصقي رابط صورة. يظهر بجانب شعار Kaan في
-              التقرير.
-            </p>
-          </div>
-          <div className="client-logo-controls">
-            <button
-              className="btn quiet compact"
-              disabled={changing === selectedClient.id}
-              onClick={() => void useMetaLogo()}
-            >
-              <Instagram size={16} />
-              استخدام صورة Instagram
-            </button>
-            <input
-              value={logoUrl}
-              onChange={(event) => setLogoUrl(event.target.value)}
-              placeholder="https://..."
-            />
-            <input
-              type="file"
-              accept="image/*"
-              onChange={(event) => uploadLogo(event.target.files?.[0] ?? null)}
-            />
-            {logoUrl && <img src={logoUrl} alt="معاينة شعار العميل" />}
-            <button
-              className="btn primary"
-              disabled={changing === selectedClient.id}
-              onClick={() => void saveLogo()}
-            >
-              <Save size={16} />
-              حفظ الشعار
-            </button>
-            {logoStatus && <small className="logo-status">{logoStatus}</small>}
-          </div>
-        </section>
-      )}
-      {selectedClient && hasFeature(user, "manage_sponsored_ads") && (
-        <section className="card client-ads-shortcut">
-          <div>
-            <h2>{arabic ? "إعلانات العميل" : "Client ads"}</h2>
-            <p>{arabic ? `تابعي نتائج إعلانات ${selectedClient.name} والميزانية والتقارير من صفحة الإعلانات.` : `View ${selectedClient.name}'s ad results, budget and reports on the Ads page.`}</p>
-          </div>
-          <button className="btn primary" onClick={onOpenAds}>
-            <Megaphone size={18} />
-            {arabic ? "عرض إعلانات العميل" : "View client ads"}
-          </button>
-        </section>
-      )}
-      <section className="card archived-clients">
-        <div className="card-title">
-          <div>
-            <h2>أرشيف العملاء</h2>
-            <p>العميل المؤرشف يختفي من كل الأقسام وتبقى بياناته محفوظة. يمكنك استعادته أو حذفه نهائياً من هنا.</p>
-          </div>
-        </div>
-        {archived.length === 0 ? (
-          <p className="account-empty">لا يوجد عملاء مؤرشفون.</p>
-        ) : (
-          archived.map((client) => (
-            <div className="archived-client" key={client.id}>
-              <div>
-                <b>{client.name}</b>
-                <small>
-                  {client._count?.reports ?? 0} {t.reports}
-                </small>
-              </div>
-              <div className="archived-actions">
-                <button
-                  className="btn quiet compact"
-                  disabled={changing === client.id}
-                  onClick={() => void setArchivedState(client.id, true)}
-                >
-                  استعادة
-                </button>
-                {hasFeature(user, "delete_clients") && (
-                  <button
-                    className="btn quiet compact danger-button"
-                    disabled={changing === client.id}
-                    onClick={() => setConfirmDeleteClient(client)}
-                  >
-                    <Trash2 size={14} />
-                    حذف نهائياً
-                  </button>
-                )}
-              </div>
+      <details className="card archived-clients">
+        <summary>
+          {arabic ? "أرشيف العملاء" : "Archived clients"} ({archived.length})
+          <small>{arabic ? "للاستعادة أو الحذف النهائي" : "Restore or delete for good"}</small>
+        </summary>
+        <p className="archived-note">العميل المؤرشف يختفي من كل الأقسام وتبقى بياناته محفوظة.</p>
+        {archived.map((client) => (
+          <div className="archived-client" key={client.id}>
+            <div>
+              <b>{client.name}</b>
+              <small>{countLabel("reports", client._count?.reports ?? 0, arabic)}</small>
             </div>
-          ))
-        )}
-      </section>
+            <div className="archived-actions">
+              <button
+                className="btn quiet compact"
+                disabled={changing === client.id}
+                onClick={() => void setArchivedState(client.id, true)}
+              >
+                {arabic ? "استعادة" : "Restore"}
+              </button>
+              {hasFeature(user, "delete_clients") && (
+                <button
+                  className="btn quiet compact danger-button"
+                  disabled={changing === client.id}
+                  onClick={() => setConfirmDeleteClient(client)}
+                >
+                  <Trash2 size={14} />
+                  {arabic ? "حذف نهائياً" : "Delete for good"}
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+      </details>
       {confirmDeleteClient && (
         <ConfirmDialog
           title="حذف العميل نهائياً؟"
@@ -5926,389 +5972,6 @@ function parseMonthKey(key: string) {
 
 function AdCurrencyAttribution() {
   return <small>تحويل BHD تقريبي وقت الالتقاط، وليس سعر تسوية مصرفية أو سعرًا تاريخيًا للشهر. <a href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer">Rates By Exchange Rate API</a></small>;
-}
-
-type AutoSponsoredAd = {
-  metaAdId: string;
-  name: string | null;
-  permalink: string | null;
-  instagramMediaId: string | null;
-  spend: number;
-  impressions: number;
-  reach: number;
-  clicks: number;
-};
-
-function SponsoredAdsSection({
-  clientId,
-  clientName,
-  monthKey: controlledMonthKey,
-  onMonthKeyChange,
-}: {
-  clientId: string;
-  clientName: string;
-  monthKey?: string;
-  onMonthKeyChange?: (key: string) => void;
-}) {
-  const [internalMonthKey, setInternalMonthKey] = useState(currentMonthKey());
-  const monthKey = controlledMonthKey ?? internalMonthKey;
-  const setMonthKey = (key: string) => {
-    if (controlledMonthKey === undefined) setInternalMonthKey(key);
-    else onMonthKeyChange?.(key);
-  };
-  const { year, month } = parseMonthKey(monthKey);
-  const [ads, setAds] = useState<SponsoredAd[]>([]);
-  const [autoAds, setAutoAds] = useState<AutoSponsoredAd[]>([]);
-  const [autoCurrency, setAutoCurrency] = useState<string | null>(null);
-  const [bhdRates, setBhdRates] = useState<Record<string, number> | undefined>();
-  const [fxUpdatedAt, setFxUpdatedAt] = useState<string | null>(null);
-  const [budget, setBudget] = useState<AdBudget>(null);
-  const [summary, setSummary] = useState<AdBudgetSummary | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [showModal, setShowModal] = useState(false);
-  const [editingAd, setEditingAd] = useState<SponsoredAd | null>(null);
-  const [showBudgetModal, setShowBudgetModal] = useState(false);
-  const [confirmDeleteAd, setConfirmDeleteAd] = useState<SponsoredAd | null>(
-    null,
-  );
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const loadVersion = useRef(0);
-  const loadAbort = useRef<AbortController | null>(null);
-  const load = async () => {
-    const version = ++loadVersion.current;
-    loadAbort.current?.abort();
-    const controller = new AbortController();
-    loadAbort.current = controller;
-    setLoading(true);
-    setSummary(null);
-    try {
-      const adsResponse = await fetch(`/api/clients/${clientId}/sponsored-ads?year=${year}&month=${month}`, { signal: controller.signal });
-      if (!adsResponse.ok) throw new Error("ADS_LOAD_FAILED");
-      const adsData = (await adsResponse.json()) as { ads?: SponsoredAd[]; autoAds?: AutoSponsoredAd[]; autoCurrency?: string | null; autoStatus?: string; budget?: AdBudget; summary?: AdBudgetSummary; bhdRates?: Record<string, number>; fxUpdatedAt?: string | null };
-      if (version !== loadVersion.current) return;
-      setAds(adsData.ads ?? []);
-      setAutoAds(adsData.autoAds ?? []);
-      setAutoCurrency(adsData.autoCurrency ?? null);
-      setBhdRates(adsData.bhdRates);
-      setFxUpdatedAt(adsData.fxUpdatedAt ?? null);
-      setBudget(adsData.budget ?? null);
-      setSummary(adsData.summary ?? null);
-      setError(adsData.autoStatus === "ERROR" ? "تعذر جلب إعلانات Meta أو التحقق من ملكيتها. الإدخالات اليدوية متاحة؛ لا تعني القائمة الفارغة عدم وجود إعلانات." : adsData.autoStatus === "UNAVAILABLE" ? "بيانات Meta غير متاحة. تحققي من ربط الحساب الإعلاني ورمز System User." : !adsData.summary ? "تعذر حساب الإجمالي بالدينار البحريني؛ تحققي من توفر أسعار التحويل." : "");
-    } catch {
-      if (version !== loadVersion.current || controller.signal.aborted) return;
-      setAds([]);
-      setAutoAds([]);
-      setBudget(null);
-      setError("تعذر تحميل الإعلانات الممولة. أعيدي المحاولة؛ لم تُحذف أي بيانات.");
-    } finally {
-      if (version === loadVersion.current) setLoading(false);
-    }
-  };
-  useEffect(() => {
-    void load();
-    return () => { loadVersion.current++; loadAbort.current?.abort(); };
-  }, [clientId, year, month]);
-  const deleteAd = async (ad: SponsoredAd) => {
-    setConfirmDeleteAd(null);
-    setDeletingId(ad.id);
-    const response = await fetch(
-      `/api/clients/${clientId}/sponsored-ads/${ad.id}`,
-      { method: "DELETE" },
-    );
-    if (!response.ok) setError("تعذر حذف الإعلان.");
-    else await load();
-    setDeletingId(null);
-  };
-  const openCreate = () => {
-    setEditingAd(null);
-    setShowModal(true);
-  };
-  const openEdit = (ad: SponsoredAd) => {
-    setEditingAd(ad);
-    setShowModal(true);
-  };
-  const formatDate = (value: string) =>
-    new Date(value).toLocaleDateString("ar", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
-  const formatMoney = (value: number, currency: string) =>
-    `${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} ${currency}`;
-  const formatBhdSpend = (amount: number, sourceCurrency: string | null) => {
-    const converted = convertAdSpendToBhd(amount, sourceCurrency, bhdRates);
-    return converted === null ? "سعر التحويل غير متاح" : `${sourceCurrency === "BHD" ? "" : "≈"}${formatMoney(converted, "BHD")}`;
-  };
-  const formatSpend = (ad: SponsoredAd) => formatBhdSpend(ad.actualSpend, ad.currency);
-  const currency = summary?.currency ?? DEFAULT_AD_BUDGET_CURRENCY;
-  return (
-    <section className="card sponsored-ads">
-      <div className="card-title">
-        <div>
-          <h2>
-            الإعلانات الممولة
-            <span className="sponsored-ads-client">{clientName}</span>
-          </h2>
-          <p>تتبّع المنشورات المدفوعة والإنفاق الفعلي عليها بدلاً من جدول Google.</p>
-        </div>
-        <div className="sponsored-ads-head-actions">
-          <label className="ad-budget-month-picker">
-            الشهر
-            <input
-              type="month"
-              value={monthKey}
-              onChange={(event) => setMonthKey(event.target.value)}
-            />
-          </label>
-          <button className="btn primary compact" onClick={openCreate}>
-            <Plus size={15} />
-            إضافة إعلان
-          </button>
-        </div>
-      </div>
-      {error && <small className="client-error">{error}</small>}
-      <AdCurrencyAttribution />
-      {fxUpdatedAt && <small>تحديث أسعار الصرف: {new Date(fxUpdatedAt).toLocaleDateString("ar")}</small>}
-      {summary && (
-        <div className="ad-budget-summary">
-          <div className="ad-budget-cards">
-            <div className="ad-budget-card">
-              <span>الميزانية المخططة</span>
-              <strong>{formatMoney(summary.plannedBudget, currency)}</strong>
-            </div>
-            <div className="ad-budget-card">
-              <span>الإنفاق الفعلي</span>
-              <strong>{formatMoney(summary.totalActualSpend, currency)}</strong>
-            </div>
-            <div className={`ad-budget-card ${summary.isOverBudget ? "over-budget" : ""}`}>
-              <span>المتبقي من الميزانية</span>
-              <strong>{formatMoney(summary.remainingBudget, currency)}</strong>
-            </div>
-            <div className="ad-budget-card">
-              <span>نسبة الاستخدام</span>
-              <strong>{summary.budgetUsedPercentage.toFixed(1)}%</strong>
-            </div>
-            <div className="ad-budget-card">
-              <span>عدد الإعلانات</span>
-              <strong>{summary.adsCount}</strong>
-            </div>
-            <button
-              className="btn quiet compact ad-budget-edit"
-              onClick={() => setShowBudgetModal(true)}
-            >
-              <Settings size={14} />
-              {budget ? "تعديل الميزانية" : "تحديد الميزانية"}
-            </button>
-          </div>
-          <div className="ad-budget-progress">
-            <div className="ad-budget-progress-track">
-              <div
-                className={`ad-budget-progress-fill ${summary.isOverBudget ? "over-budget" : ""}`}
-                style={{
-                  width: `${Math.min(100, Math.max(0, summary.budgetUsedPercentage))}%`,
-                }}
-              />
-            </div>
-            <span>
-              {formatMoney(summary.totalActualSpend, currency)} مصروف من{" "}
-              {formatMoney(summary.plannedBudget, currency)} ·{" "}
-              {summary.budgetUsedPercentage.toFixed(1)}% مستخدم
-            </span>
-            {summary.isOverBudget ? (
-              <span className="ad-budget-exceeded">
-                تجاوز الميزانية بمقدار {formatMoney(summary.exceededBy, currency)}
-              </span>
-            ) : (
-              <span>{formatMoney(summary.remainingBudget, currency)} متبقٍ</span>
-            )}
-          </div>
-        </div>
-      )}
-      {loading ? (
-        <p className="account-empty">جارٍ التحميل...</p>
-      ) : ads.length === 0 && autoAds.length === 0 ? (
-        <div className="empty-template">
-          <div>
-            <Megaphone size={30} />
-            <strong>{error ? "بيانات الإعلانات غير مكتملة" : "لا توجد إعلانات ممولة لهذه الفترة"}</strong>
-            <span>{error ? "راجعي التنبيه أعلاه؛ الإضافة اليدوية ما زالت متاحة." : "يمكنك إضافة إعلان يدوي لهذا العميل."}</span>
-          </div>
-        </div>
-      ) : (
-        <>
-        {autoAds.length > 0 && (
-          <div className="sponsored-ads-table">
-            <div className="sponsored-ads-head">
-              <span>المنشور (من Meta)</span>
-              <span>الرابط</span>
-              <span>الإنفاق (BHD تقريبي)</span>
-              <span>الوصول</span>
-              <span>المشاهدات</span>
-              <span>النقرات</span>
-              <span />
-            </div>
-            {autoAds.map((ad) => (
-              <div className="sponsored-ad-row" key={ad.metaAdId}>
-                <div className="sponsored-ad-title">
-                  <span className="sponsored-ad-thumb-empty">
-                    <Megaphone size={18} />
-                  </span>
-                  <span>
-                    <b>{ad.name?.replace(/^Instagram post:\s*/, "").slice(0, 60) ?? "إعلان"}</b>
-                    <small>بيانات تلقائية من حساب الإعلانات</small>
-                  </span>
-                </div>
-                {ad.permalink ? (
-                  <a
-                    className="btn quiet compact"
-                    href={ad.permalink}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <ExternalLink size={13} />
-                    فتح
-                  </a>
-                ) : (
-                  <span className="account-empty">لا يوجد رابط</span>
-                )}
-                <span>{formatBhdSpend(ad.spend, autoCurrency)}</span>
-                <span>{ad.reach.toLocaleString()}</span>
-                <span>{ad.impressions.toLocaleString()}</span>
-                <span>{ad.clicks.toLocaleString()}</span>
-                <span className="sponsored-ad-status active">Meta</span>
-              </div>
-            ))}
-          </div>
-        )}
-        {ads.length > 0 && (
-        <div className="sponsored-ads-table">
-          <div className="sponsored-ads-head">
-            <span>المنشور</span>
-            <span>الرابط</span>
-            <span>الإنفاق الفعلي</span>
-            <span>تاريخ البدء</span>
-            <span>تاريخ الانتهاء</span>
-            <span>الحالة</span>
-            <span />
-          </div>
-          {ads.map((ad) => {
-            const thumb =
-              ad.socialPost?.thumbnailStorageUrl ??
-              ad.socialPost?.thumbnailUrl ??
-              ad.socialPost?.mediaUrl ??
-              null;
-            const link = ad.postUrl ?? ad.socialPost?.permalink ?? null;
-            return (
-              <div className="sponsored-ad-row" key={ad.id}>
-                <div className="sponsored-ad-title">
-                  {thumb ? (
-                    <img
-                      className="sponsored-ad-thumb"
-                      src={thumb}
-                      alt={ad.title ?? ad.socialPost?.caption ?? "إعلان"}
-                    />
-                  ) : (
-                    <span className="sponsored-ad-thumb-empty">
-                      <Megaphone size={18} />
-                    </span>
-                  )}
-                  <span>
-                    <b>
-                      {ad.title ??
-                        ad.socialPost?.caption?.slice(0, 40) ??
-                        "إعلان بدون عنوان"}
-                    </b>
-                    <small>
-                      {ad.socialPost
-                        ? "من منشورات Instagram"
-                        : "إدخال يدوي"}
-                    </small>
-                  </span>
-                </div>
-                {link ? (
-                  <a
-                    className="btn quiet compact"
-                    href={link}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <ExternalLink size={13} />
-                    فتح
-                  </a>
-                ) : (
-                  <span className="account-empty">لا يوجد رابط</span>
-                )}
-                <span>{formatSpend(ad)}</span>
-                <span>{formatDate(ad.startDate)}</span>
-                <span>{formatDate(ad.endDate)}</span>
-                <span
-                  className={`sponsored-ad-status ${ad.status.toLowerCase()}`}
-                >
-                  {sponsoredAdStatusLabels[ad.status]}
-                </span>
-                <div className="sponsored-ad-actions">
-                  <button
-                    className="mini"
-                    onClick={() => openEdit(ad)}
-                    aria-label="تعديل"
-                  >
-                    <Settings size={13} />
-                  </button>
-                  <button
-                    className="mini danger"
-                    disabled={deletingId === ad.id}
-                    onClick={() => setConfirmDeleteAd(ad)}
-                    aria-label="حذف"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        )}
-        </>
-      )}
-      {showModal && (
-        <SponsoredAdModal
-          clientId={clientId}
-          editingAd={editingAd}
-          defaultBudgetYear={year}
-          defaultBudgetMonth={month}
-          onClose={() => setShowModal(false)}
-          onSaved={async () => {
-            setShowModal(false);
-            await load();
-          }}
-        />
-      )}
-      {showBudgetModal && (
-        <AdBudgetModal
-          clientId={clientId}
-          year={year}
-          month={month}
-          budget={budget}
-          onClose={() => setShowBudgetModal(false)}
-          onSaved={async () => {
-            setShowBudgetModal(false);
-            await load();
-          }}
-        />
-      )}
-      {confirmDeleteAd && (
-        <ConfirmDialog
-          title="حذف الإعلان الممول؟"
-          message={`حذف ${confirmDeleteAd.title ?? confirmDeleteAd.socialPost?.caption ?? "هذا الإعلان"} نهائياً؟`}
-          confirmLabel="حذف"
-          cancelLabel="إلغاء"
-          onCancel={() => setConfirmDeleteAd(null)}
-          onConfirm={() => void deleteAd(confirmDeleteAd)}
-        />
-      )}
-    </section>
-  );
 }
 
 function AdBudgetModal({
@@ -6786,6 +6449,7 @@ type AdsReportResponse = {
   status: "READY" | "UNAVAILABLE" | "ERROR";
   currency: string | null;
   campaigns: AdsReportCampaign[];
+  manualAds: SponsoredAd[];
   totals: { adsCount: number; spendBhd: number | null; reach: number; impressions: number; clicks: number };
   budget: { plannedBudget: number; currency: string } | null;
   summary: AdBudgetSummary | null;
@@ -6813,9 +6477,9 @@ function formatAdSpendBhd(amount: number, currency: string | null, rates: Record
     : `${currency === "BHD" ? "" : "≈"}${formatAdMoney(converted, "BHD")}`;
 }
 
-/** Dedicated الإعلانات page: client + month pickers, per-ad journey cards from the ads-report
- * endpoint, the full sponsored-ads section (same details as the client page), and a slide-based
- * ads report PDF — replacing the manual Ads Manager screenshots workflow. */
+/** Dedicated الإعلانات page: client + month pickers, the month's budget, one card per ad (manual
+ * entries are edited on their card), and a slide-based ads report PDF — replacing the manual Ads
+ * Manager screenshots workflow. Everything comes from the ads-report endpoint. */
 function AdsPage({
   t,
   clients,
@@ -6834,54 +6498,71 @@ function AdsPage({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [adForm, setAdForm] = useState<{ ad: SponsoredAd | null } | null>(null);
+  const [budgetOpen, setBudgetOpen] = useState(false);
+  const [confirmDeleteAd, setConfirmDeleteAd] = useState<SponsoredAd | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const loadVersion = useRef(0);
 
-  useEffect(() => {
+  const load = async () => {
     if (!client) return;
     const version = ++loadVersion.current;
     setLoading(true);
     setError("");
-    fetch(`/api/clients/${client.id}/ads-report?year=${year}&month=${month}`)
-      .then(async (response) => {
-        if (!response.ok) throw new Error("ADS_REPORT_LOAD_FAILED");
-        return (await response.json()) as AdsReportResponse;
-      })
-      .then((data) => {
-        if (version !== loadVersion.current) return;
-        setReport(data);
-        setError(
-          data.status === "ERROR"
-            ? "تعذر جلب بيانات Meta. تظهر الإدخالات اليدوية فقط؛ القائمة الفارغة لا تعني عدم وجود إعلانات."
-            : data.status === "UNAVAILABLE"
-              ? "بيانات Meta غير متاحة. تحققي من ربط الحساب الإعلاني ورمز System User."
+    try {
+      const response = await fetch(`/api/clients/${client.id}/ads-report?year=${year}&month=${month}`);
+      if (!response.ok) throw new Error("ADS_REPORT_LOAD_FAILED");
+      const data = (await response.json()) as AdsReportResponse;
+      if (version !== loadVersion.current) return;
+      setReport(data);
+      setError(
+        data.status === "ERROR"
+          ? "تعذر جلب بيانات Meta. تظهر الإدخالات اليدوية فقط؛ القائمة الفارغة لا تعني عدم وجود إعلانات."
+          : data.status === "UNAVAILABLE"
+            ? "بيانات Meta غير متاحة. تحققي من ربط الحساب الإعلاني ورمز System User."
+            : !data.summary
+              ? "تعذر حساب الإجمالي بالدينار البحريني؛ تحققي من توفر أسعار التحويل."
               : "",
-        );
-      })
-      .catch(() => {
-        if (version !== loadVersion.current) return;
-        setReport(null);
-        setError("تعذر تحميل تقرير الإعلانات. أعيدي المحاولة.");
-      })
-      .finally(() => {
-        if (version === loadVersion.current) setLoading(false);
-      });
+      );
+    } catch {
+      if (version !== loadVersion.current) return;
+      setReport(null);
+      setError("تعذر تحميل تقرير الإعلانات. أعيدي المحاولة؛ لم تُحذف أي بيانات.");
+    } finally {
+      if (version === loadVersion.current) setLoading(false);
+    }
+  };
+  useEffect(() => {
+    // Never leave one client's ads, with their edit buttons, on screen under another's name.
+    setReport(null);
+    void load();
+    return () => { loadVersion.current++; };
   }, [client?.id, year, month]);
+
+  const deleteAd = async (ad: SponsoredAd) => {
+    setConfirmDeleteAd(null);
+    setDeletingId(ad.id);
+    const response = await fetch(`/api/clients/${ad.clientId}/sponsored-ads/${ad.id}`, { method: "DELETE" }).catch(() => null);
+    if (response?.ok) await load();
+    else setError("تعذر حذف الإعلان.");
+    setDeletingId(null);
+  };
+  const summary = report?.summary ?? null;
 
   return (
     <>
+      <div className="hero">
+        <div>
+          <h1>{t.ads}</h1>
+          <p>ميزانية الشهر ونتائج كل إعلان في مكان واحد.</p>
+        </div>
+      </div>
       <section className="card ads-page">
-        <div className="card-title">
-          <div>
-            <h2>
-              الإعلانات
-              {client && <span className="sponsored-ads-client">{client.name}</span>}
-            </h2>
-            <p>رحلة كل إعلان من الهدف إلى النتيجة والميزانية — بدلاً من لقطات الشاشة من مدير الإعلانات.</p>
-          </div>
-          <div className="sponsored-ads-head-actions">
-            <label className="ads-client-picker">
-              <span><Users size={16} aria-hidden="true" /> اختاري العميل</span>
-              <select aria-describedby="ads-client-hint" disabled={clients.length === 0} value={client?.id ?? ""} onChange={(event) => onSelect(event.target.value)}>
+        <div className="ads-toolbar">
+          <div className="ads-toolbar-group">
+            <label>
+              العميل
+              <select disabled={clients.length === 0} value={client?.id ?? ""} onChange={(event) => onSelect(event.target.value)}>
                 {clients.length === 0 && <option value="">لا يوجد عملاء</option>}
                 {clients.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -6889,23 +6570,57 @@ function AdsPage({
                   </option>
                 ))}
               </select>
-              <small id="ads-client-hint">غيّري العميل لعرض إعلاناته وتقاريره</small>
             </label>
-            <label className="ad-budget-month-picker">
+            <label>
               الشهر
-              <input type="month" value={monthKey} onChange={(event) => setMonthKey(event.target.value)} />
+              <input type="month" value={monthKey} onChange={(event) => event.target.value && setMonthKey(event.target.value)} />
             </label>
-            <button
-              className="btn primary compact"
-              disabled={!report || report.campaigns.length === 0}
-              onClick={() => setPreviewOpen(true)}
-            >
+          </div>
+          <div className="ads-toolbar-group">
+            <button className="btn quiet" disabled={!client} onClick={() => setAdForm({ ad: null })}>
+              <Plus size={15} />
+              إضافة إعلان
+            </button>
+            <button className="btn primary" disabled={!report || report.campaigns.length === 0} onClick={() => setPreviewOpen(true)}>
               <FileText size={15} />
               {t.previewExport}
             </button>
           </div>
         </div>
-        {error && <small className="client-error">{error}</small>}
+        {error && <small className="client-error ads-error">{error}</small>}
+        {summary && (
+          <div className="ad-budget-summary">
+            <div className="ad-budget-cards">
+              <div className="ad-budget-card">
+                <span>الميزانية المخططة</span>
+                <strong>{formatAdMoney(summary.plannedBudget, summary.currency)}</strong>
+              </div>
+              <div className="ad-budget-card">
+                <span>الإنفاق الفعلي</span>
+                <strong>{formatAdMoney(summary.totalActualSpend, summary.currency)}</strong>
+              </div>
+              <div className={`ad-budget-card ${summary.isOverBudget ? "over-budget" : ""}`}>
+                <span>{summary.isOverBudget ? "تجاوز الميزانية بمقدار" : "المتبقي من الميزانية"}</span>
+                <strong>{formatAdMoney(summary.isOverBudget ? summary.exceededBy : summary.remainingBudget, summary.currency)}</strong>
+              </div>
+              <button className="btn quiet compact ad-budget-edit" onClick={() => setBudgetOpen(true)}>
+                <Settings size={14} />
+                {report?.budget ? "تعديل الميزانية" : "تحديد الميزانية"}
+              </button>
+            </div>
+            <div className="ad-budget-progress">
+              <div className="ad-budget-progress-track">
+                <div
+                  className={`ad-budget-progress-fill ${summary.isOverBudget ? "over-budget" : ""}`}
+                  style={{ width: `${Math.min(100, Math.max(0, summary.budgetUsedPercentage))}%` }}
+                />
+              </div>
+              <span>
+                نسبة الاستخدام {summary.budgetUsedPercentage.toFixed(1)}% · عدد الإعلانات {summary.adsCount}
+              </span>
+            </div>
+          </div>
+        )}
         {!client ? (
           <div className="empty-template">
             <div>
@@ -6921,7 +6636,7 @@ function AdsPage({
             <div>
               <Megaphone size={30} />
               <strong>{error ? "بيانات الإعلانات غير مكتملة" : "لا توجد إعلانات لهذه الفترة"}</strong>
-              <span>{error ? "راجعي التنبيه أعلاه." : "غيّري الشهر أو أضيفي إعلاناً يدوياً من قسم الإعلانات الممولة أدناه."}</span>
+              <span>{error ? "راجعي التنبيه أعلاه؛ الإضافة اليدوية ما زالت متاحة." : "غيّري الشهر أو أضيفي إعلاناً يدوياً من زر «إضافة إعلان»."}</span>
             </div>
           </div>
         ) : (
@@ -6929,19 +6644,66 @@ function AdsPage({
             <div className="ad-campaign" key={campaign.key}>
               <div className="ad-campaign-head">
                 <h3>{campaign.name}</h3>
-                <span className="ad-journey-objective">{campaign.objectiveLabel}</span>
+                {campaign.key !== "manual" && <span className="ad-journey-objective">{campaign.objectiveLabel}</span>}
               </div>
               <div className="ad-journey-grid">
                 {campaign.ads.map((ad) => (
-                  <AdsJourneyCard key={ad.metaAdId ?? ad.sponsoredAdId ?? ad.name} ad={ad} bhdRates={report.bhdRates} />
+                  <AdsJourneyCard
+                    key={ad.sponsoredAdId ?? ad.metaAdId ?? ad.name}
+                    ad={ad}
+                    manual={report.manualAds.find((item) => item.id === ad.sponsoredAdId) ?? null}
+                    bhdRates={report.bhdRates}
+                    deleting={deletingId !== null && deletingId === ad.sponsoredAdId}
+                    onEdit={(item) => setAdForm({ ad: item })}
+                    onDelete={setConfirmDeleteAd}
+                  />
                 ))}
               </div>
             </div>
           ))
         )}
+        {report && (
+          <div className="ads-footnote">
+            <AdCurrencyAttribution />
+            {report.fxUpdatedAt && <small>تحديث أسعار الصرف: {new Date(report.fxUpdatedAt).toLocaleDateString("ar-BH-u-nu-latn")}</small>}
+          </div>
+        )}
       </section>
-      {client && (
-        <SponsoredAdsSection clientId={client.id} clientName={client.name} monthKey={monthKey} onMonthKeyChange={setMonthKey} />
+      {adForm && client && (
+        <SponsoredAdModal
+          clientId={client.id}
+          editingAd={adForm.ad}
+          defaultBudgetYear={year}
+          defaultBudgetMonth={month}
+          onClose={() => setAdForm(null)}
+          onSaved={async () => {
+            setAdForm(null);
+            await load();
+          }}
+        />
+      )}
+      {budgetOpen && client && (
+        <AdBudgetModal
+          clientId={client.id}
+          year={year}
+          month={month}
+          budget={report?.budget ? { year, month, ...report.budget } : null}
+          onClose={() => setBudgetOpen(false)}
+          onSaved={async () => {
+            setBudgetOpen(false);
+            await load();
+          }}
+        />
+      )}
+      {confirmDeleteAd && (
+        <ConfirmDialog
+          title="حذف الإعلان الممول؟"
+          message={`حذف ${confirmDeleteAd.title ?? confirmDeleteAd.socialPost?.caption ?? "هذا الإعلان"} نهائياً؟`}
+          confirmLabel="حذف"
+          cancelLabel="إلغاء"
+          onCancel={() => setConfirmDeleteAd(null)}
+          onConfirm={() => void deleteAd(confirmDeleteAd)}
+        />
       )}
       {previewOpen && report && client && (
         <AdsReportPreview
@@ -6958,8 +6720,32 @@ function AdsPage({
   );
 }
 
-function AdsJourneyCard({ ad, bhdRates }: { ad: AdsReportAd; bhdRates: Record<string, number> | undefined }) {
-  const status = ad.effectiveStatus ? adStatusLabels[ad.effectiveStatus] : null;
+/** One ad, shown once. `manual` is the stored entry behind a hand-added ad: it carries the dates and
+ * status, and can be edited or deleted. */
+function AdsJourneyCard({
+  ad,
+  manual,
+  bhdRates,
+  deleting,
+  onEdit,
+  onDelete,
+}: {
+  ad: AdsReportAd;
+  manual: SponsoredAd | null;
+  bhdRates: Record<string, number> | undefined;
+  deleting: boolean;
+  onEdit: (ad: SponsoredAd) => void;
+  onDelete: (ad: SponsoredAd) => void;
+}) {
+  const status = manual
+    ? { label: sponsoredAdStatusLabels[manual.status], tone: manual.status.toLowerCase() }
+    : ad.effectiveStatus && adStatusLabels[ad.effectiveStatus]
+      ? { label: adStatusLabels[ad.effectiveStatus], tone: ad.effectiveStatus === "ACTIVE" ? "active" : "finished" }
+      : null;
+  const formatDate = (value: string) => new Date(value).toLocaleDateString("ar-BH-u-nu-latn", { day: "numeric", month: "short", year: "numeric" });
+  // Numbers nobody entered on a manual ad are unknown, not zero.
+  const count = (value: number, entered: number | null | undefined) => (manual && entered == null ? "—" : value.toLocaleString("en-US"));
+  const resultValue = manual && manual.impressions === null ? null : ad.result.value;
   return (
     <article className="ad-journey-card">
       <div className="ad-journey-top">
@@ -6971,13 +6757,13 @@ function AdsJourneyCard({ ad, bhdRates }: { ad: AdsReportAd; bhdRates: Record<st
           </span>
         )}
         <div className="ad-journey-heading">
-          <b>{ad.name}</b>
-          <span className="ad-journey-objective">{ad.objectiveLabel}</span>
+          <b title={ad.name}>{ad.name}</b>
+          <small>{!manual ? "بيانات تلقائية من Meta" : manual.socialPost ? "من منشورات Instagram" : "إدخال يدوي"}</small>
         </div>
-        {status && <span className={`sponsored-ad-status ${ad.effectiveStatus === "ACTIVE" ? "active" : "finished"}`}>{status}</span>}
+        {status && <span className={`sponsored-ad-status ${status.tone}`}>{status.label}</span>}
       </div>
       <div className="ad-journey-result">
-        <strong>{ad.result.value === null ? "—" : formatSlideValue(ad.result.value.toLocaleString("en-US"))}</strong>
+        <strong>{resultValue === null ? "—" : formatSlideValue(resultValue.toLocaleString("en-US"))}</strong>
         <span>{ad.result.label}</span>
       </div>
       <div className="ad-journey-stats">
@@ -6988,14 +6774,40 @@ function AdsJourneyCard({ ad, bhdRates }: { ad: AdsReportAd; bhdRates: Record<st
           {ad.result.costLabel} <b>{ad.result.costPerResult === null ? "—" : formatAdMoney(ad.result.costPerResult, ad.currency ?? "BHD")}</b>
         </span>
         <span>
-          وصول <b>{ad.reach.toLocaleString("en-US")}</b> · نقرات <b>{ad.clicks.toLocaleString("en-US")}</b>
+          وصول <b>{count(ad.reach, manual?.paidReach)}</b> · نقرات <b>{count(ad.clicks, manual?.clicks)}</b>
         </span>
+        {ad.result.key !== "awareness" && (
+          <span>
+            مرات الظهور <b>{count(ad.impressions, manual?.impressions)}</b>
+          </span>
+        )}
+        {manual && (
+          <span>
+            من {formatDate(manual.startDate)} إلى {formatDate(manual.endDate)}
+          </span>
+        )}
       </div>
-      {ad.permalink && (
-        <a className="btn quiet compact ad-journey-open" href={ad.permalink} target="_blank" rel="noreferrer">
-          <ExternalLink size={13} />
-          فتح
-        </a>
+      {(ad.permalink || manual) && (
+        <div className="ad-journey-actions">
+          {ad.permalink ? (
+            <a className="btn quiet compact" href={ad.permalink} target="_blank" rel="noreferrer">
+              <ExternalLink size={13} />
+              فتح
+            </a>
+          ) : (
+            <small>لا يوجد رابط</small>
+          )}
+          {manual && (
+            <div className="sponsored-ad-actions">
+              <button className="mini" onClick={() => onEdit(manual)} aria-label="تعديل" title="تعديل">
+                <Settings size={13} />
+              </button>
+              <button className="mini danger" disabled={deleting} onClick={() => onDelete(manual)} aria-label="حذف" title="حذف">
+                <Trash2 size={13} />
+              </button>
+            </div>
+          )}
+        </div>
       )}
     </article>
   );

@@ -5,7 +5,7 @@
 
 import { db } from "@/lib/db";
 import { listClientAds, type ScopedAdInsight } from "@/lib/ads-insights";
-import { sponsoredAdPostSelect } from "@/lib/sponsored-ads-serializer";
+import { serializeSponsoredAd, sponsoredAdPostSelect } from "@/lib/sponsored-ads-serializer";
 import { mediaThumbnailUrl } from "@/lib/media-storage";
 import { combinedSponsoredAdSummary } from "@/lib/sponsored-ads";
 import { getAdCurrencyRates } from "@/lib/ad-currency";
@@ -213,6 +213,8 @@ export type AdsReportData = {
   status: "READY" | "UNAVAILABLE" | "ERROR";
   currency: string | null;
   campaigns: AdJourneyCampaign[];
+  /** The stored entries behind the manual cards, so the page can edit and delete them. */
+  manualAds: Array<ReturnType<typeof serializeSponsoredAd>>;
   totals: { adsCount: number; spendBhd: number | null; reach: number; impressions: number; clicks: number };
   budget: { plannedBudget: number; currency: string } | null;
   summary: ReturnType<typeof combinedSponsoredAdSummary>;
@@ -342,7 +344,8 @@ export async function buildAdsReport(clientId: string, year: number, month: numb
   });
 
   const fx = await getAdCurrencyRates([currency, budget?.currency ?? null, ...manualAds.map((ad) => ad.currency)]);
-  const summary = combinedSponsoredAdSummary(
+  // After a failed Meta fetch only the manual spend is known, so there is no total to show.
+  const summary = status === "ERROR" ? null : combinedSponsoredAdSummary(
     year,
     month,
     budget,
@@ -358,6 +361,7 @@ export async function buildAdsReport(clientId: string, year: number, month: numb
     status,
     currency,
     campaigns: orderedCampaigns,
+    manualAds: manualAds.map(serializeSponsoredAd),
     totals: {
       adsCount: journeyAds.length,
       spendBhd: summary ? summary.totalActualSpend : null,
