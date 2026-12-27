@@ -134,6 +134,9 @@ describe("buildAdsReport", () => {
     expect(report.manualAds.map((ad) => ad.id)).toEqual(cards.flatMap((ad) => ad.sponsoredAdId ?? []));
     expect(report.summary?.totalActualSpend).toBeCloseTo(25 + 37.6);
     expect(report.summary?.adsCount).toBe(2);
+    // The client's PDF prints these names, so they must not say an ad was entered by hand.
+    expect(report.campaigns.map((campaign) => campaign.name)).toEqual(["K", "إعلانات أخرى"]);
+    expect(JSON.stringify(report.campaigns)).not.toContain("يدوي");
   });
 
   it("keeps manual ads but gives no budget total when the Meta fetch failed", async () => {

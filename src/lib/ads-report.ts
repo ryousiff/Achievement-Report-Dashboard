@@ -307,7 +307,7 @@ export async function buildAdsReport(clientId: string, year: number, month: numb
       campaignId: null,
       campaignName: null,
       objective: null,
-      objectiveLabel: "إدخال يدوي",
+      objectiveLabel: "",
       optimizationGoal: null,
       effectiveStatus: null,
       spend: Number(ad.actualSpend),
@@ -326,12 +326,13 @@ export async function buildAdsReport(clientId: string, year: number, month: numb
     })),
   ];
 
+  // These names are printed in the client's PDF, so they never say how an ad was entered.
+  const manualGroupName = autoAds.length > 0 ? "إعلانات أخرى" : "الإعلانات";
   const campaigns = new Map<string, AdJourneyCampaign>();
   for (const ad of journeyAds) {
     const key = ad.source === "manual" ? "manual" : (ad.campaignId ?? "uncategorized");
-    const name = ad.source === "manual" ? "إعلانات مدخلة يدوياً" : (ad.campaignName ?? "حملات Meta");
-    const label = ad.source === "manual" ? "إدخال يدوي" : ad.objectiveLabel;
-    const campaign = campaigns.get(key) ?? { key, name, objectiveLabel: label, ads: [] };
+    const name = ad.source === "manual" ? manualGroupName : (ad.campaignName ?? "حملات Meta");
+    const campaign = campaigns.get(key) ?? { key, name, objectiveLabel: ad.objectiveLabel, ads: [] };
     campaign.ads.push(ad);
     campaigns.set(key, campaign);
   }

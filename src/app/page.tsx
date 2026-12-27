@@ -6644,7 +6644,7 @@ function AdsPage({
             <div className="ad-campaign" key={campaign.key}>
               <div className="ad-campaign-head">
                 <h3>{campaign.name}</h3>
-                {campaign.key !== "manual" && <span className="ad-journey-objective">{campaign.objectiveLabel}</span>}
+                {campaign.objectiveLabel && <span className="ad-journey-objective">{campaign.objectiveLabel}</span>}
               </div>
               <div className="ad-journey-grid">
                 {campaign.ads.map((ad) => (
@@ -6720,6 +6720,19 @@ function AdsPage({
   );
 }
 
+/** An ad's numbers as shown on the page and in the PDF. A number nobody entered on a manual ad is
+ * unknown, not zero. */
+function adCardNumbers(ad: AdsReportAd, manual: SponsoredAd | null) {
+  const show = (value: number, entered: number | null | undefined) => (manual && entered == null ? "—" : value.toLocaleString("en-US"));
+  const result = manual && manual.impressions === null ? null : ad.result.value;
+  return {
+    reach: show(ad.reach, manual?.paidReach),
+    clicks: show(ad.clicks, manual?.clicks),
+    impressions: show(ad.impressions, manual?.impressions),
+    result: result === null ? "—" : formatSlideValue(result.toLocaleString("en-US")),
+  };
+}
+
 /** One ad, shown once. `manual` is the stored entry behind a hand-added ad: it carries the dates and
  * status, and can be edited or deleted. */
 function AdsJourneyCard({
@@ -6743,9 +6756,7 @@ function AdsJourneyCard({
       ? { label: adStatusLabels[ad.effectiveStatus], tone: ad.effectiveStatus === "ACTIVE" ? "active" : "finished" }
       : null;
   const formatDate = (value: string) => new Date(value).toLocaleDateString("ar-BH-u-nu-latn", { day: "numeric", month: "short", year: "numeric" });
-  // Numbers nobody entered on a manual ad are unknown, not zero.
-  const count = (value: number, entered: number | null | undefined) => (manual && entered == null ? "—" : value.toLocaleString("en-US"));
-  const resultValue = manual && manual.impressions === null ? null : ad.result.value;
+  const { reach, clicks, impressions, result } = adCardNumbers(ad, manual);
   return (
     <article className="ad-journey-card">
       <div className="ad-journey-top">
@@ -6763,7 +6774,7 @@ function AdsJourneyCard({
         {status && <span className={`sponsored-ad-status ${status.tone}`}>{status.label}</span>}
       </div>
       <div className="ad-journey-result">
-        <strong>{resultValue === null ? "—" : formatSlideValue(resultValue.toLocaleString("en-US"))}</strong>
+        <strong>{result}</strong>
         <span>{ad.result.label}</span>
       </div>
       <div className="ad-journey-stats">
@@ -6774,11 +6785,11 @@ function AdsJourneyCard({
           {ad.result.costLabel} <b>{ad.result.costPerResult === null ? "—" : formatAdMoney(ad.result.costPerResult, ad.currency ?? "BHD")}</b>
         </span>
         <span>
-          وصول <b>{count(ad.reach, manual?.paidReach)}</b> · نقرات <b>{count(ad.clicks, manual?.clicks)}</b>
+          وصول <b>{reach}</b> · نقرات <b>{clicks}</b>
         </span>
         {ad.result.key !== "awareness" && (
           <span>
-            مرات الظهور <b>{count(ad.impressions, manual?.impressions)}</b>
+            مرات الظهور <b>{impressions}</b>
           </span>
         )}
         {manual && (
@@ -6814,26 +6825,27 @@ function AdsJourneyCard({
 }
 
 /** Slide rows for one campaign: grid rows of journey cards (3 per row landscape, 2 portrait). */
-function buildAdJourneyRows(campaign: AdsReportCampaign, orientation: SlideOrientation, bhdRates: Record<string, number> | undefined): React.ReactNode[] {
+function buildAdJourneyRows(campaign: AdsReportCampaign, manualAds: SponsoredAd[], orientation: SlideOrientation, bhdRates: Record<string, number> | undefined): React.ReactNode[] {
   const cols = orientation === "portrait" ? 2 : 3;
   const rows: React.ReactNode[] = [];
   for (let index = 0; index < campaign.ads.length; index += cols) {
     const row = campaign.ads.slice(index, index + cols);
     rows.push(
       <div className="ad-row" style={{ ["--cols" as string]: cols }} key={index}>
-        {row.map((ad) => (
+        {row.map((ad) => {
+          const numbers = adCardNumbers(ad, manualAds.find((item) => item.id === ad.sponsoredAdId) ?? null);
+          return (
           <article className="ad-card" key={ad.metaAdId ?? ad.sponsoredAdId ?? ad.name}>
             <div className="ad-card-thumb">
               {ad.thumbnailUrl ? <img src={ad.thumbnailUrl} alt="" /> : <Megaphone />}
-              <span className="ad-card-src">{ad.source === "meta" ? "Meta" : "يدوي"}</span>
             </div>
             <div className="ad-card-main">
               <div className="ad-card-head">
                 <b>{ad.name}</b>
-                <span className="ad-card-obj">{ad.objectiveLabel}</span>
+                {ad.objectiveLabel && <span className="ad-card-obj">{ad.objectiveLabel}</span>}
               </div>
               <div className="ad-card-result">
-                <strong>{ad.result.value === null ? "—" : formatSlideValue(ad.result.value.toLocaleString("en-US"))}</strong>
+                <strong>{numbers.result}</strong>
                 <span>{ad.result.label}</span>
               </div>
               <div className="ad-card-stats">
@@ -6844,15 +6856,16 @@ function buildAdJourneyRows(campaign: AdsReportCampaign, orientation: SlideOrien
                   {ad.result.costLabel} <b>{ad.result.costPerResult === null ? "—" : formatAdMoney(ad.result.costPerResult, ad.currency ?? "BHD")}</b>
                 </span>
                 <span>
-                  وصول <b>{ad.reach.toLocaleString("en-US")}</b>
+                  وصول <b>{numbers.reach}</b>
                 </span>
                 <span>
-                  نقرات <b>{ad.clicks.toLocaleString("en-US")}</b>
+                  نقرات <b>{numbers.clicks}</b>
                 </span>
               </div>
             </div>
           </article>
-        ))}
+          );
+        })}
       </div>,
     );
   }
@@ -6956,10 +6969,10 @@ function AdsReportPreview({
           {report.campaigns.map((campaign) => (
             <MeasuredSlides
               key={campaign.key}
-              rows={buildAdJourneyRows(campaign, orientation, report.bhdRates)}
+              rows={buildAdJourneyRows(campaign, report.manualAds, orientation, report.bhdRates)}
               container={() => "ad-rows"}
               orientation={orientation}
-              title={`${campaign.name} · ${campaign.objectiveLabel}`}
+              title={[campaign.name, campaign.objectiveLabel].filter(Boolean).join(" · ")}
               period={period}
               footerTitle={footerTitle}
               idPrefix={`ads-campaign-${campaign.key}`}
