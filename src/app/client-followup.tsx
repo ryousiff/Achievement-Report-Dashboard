@@ -1,8 +1,8 @@
 "use client";
 
-import { type FormEvent, useEffect, useState } from "react";
-import { AlertCircle, ArrowLeft, ArrowRight, Check, CheckCircle2, ClipboardList, Copy as CopyIcon, Plus, Save, Settings, Trash2, Users, X } from "lucide-react";
-import { renewalDates, type AgreementRecurrence, type AgreementSource } from "@/lib/client-agreements";
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { AlertCircle, ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronDown, ClipboardList, Copy as CopyIcon, Plus, Save, Settings, Trash2, Users, X } from "lucide-react";
+import { agreementPeriods, renewalDates, type AgreementRecurrence, type AgreementSource } from "@/lib/client-agreements";
 
 type FollowupClient = { id: string; name: string; logoUrl?: string | null };
 type AgreementItem = {
@@ -46,7 +46,7 @@ const copy = {
     loading: "جارٍ التحميل...", loadError: "تعذر تحميل الاتفاقات. أعيدي المحاولة.", saveError: "تعذر الحفظ. أعيدي المحاولة.", empty: "لا يوجد عملاء", emptyHint: "أضيفي عميلاً من صفحة العملاء أولاً.", noAgreement: "ما له اتفاق للحين", noAgreementHint: "أضيفي بنود اتفاقه وبيبدأ الحساب.", noAgreementTeam: "الـHR بيضيف بنود اتفاقه وبيبدأ الحساب.", clientSubtitle: "اتفاقات العميل، وين وصلنا، وشنو باقي.", search: "ابحثي عن عميل", noResults: "ما في عميل بهالاسم",
     done: "المنجز", of: "من", remaining: "الباقي", daysLeft: "الأيام الباقية", late: "متأخر", item: "البند", total: "الإجمالي", complete: "مكتمل", ended: "منتهي", upcoming: "لم يبدأ", onTrack: "ماشي",
     invoice: "فاتورة", notConnected: "حساب Instagram غير مربوط، فالمنشورات ما تنحسب لين ينربط من صفحة الحسابات المتصلة.", notSynced: "حساب Instagram مربوط بس ما تمت مزامنته للحين.", synced: "آخر مزامنة لـ Instagram",
-    agreementTitle: "اسم الاتفاق", number: "رقم الفاتورة", start: "البداية", end: "النهاية أو التسليم", notes: "ملاحظات", items: "البنود", itemsHint: "اكتبي أي بند مثل ما هو في اتفاق العميل، بدون مبالغ، واختاري شلون يتابع.", quantity: "العدد", repeat: "طريقة المتابعة", source: "ينحسب من",
+    agreementTitle: "اسم الاتفاق", number: "رقم الفاتورة", start: "البداية", end: "النهاية أو التسليم", notes: "ملاحظات", items: "البنود", itemsHint: "اكتبي البند كما هو في الاتفاق، بدون مبالغ. السطر تحت كل بند يوضح ما سيُحسب.", quantity: "العدد", repeat: "كيف يُتابَع؟", source: "من أين يُحسب؟",
     tickOnly: "علامة تم (بدون عدد)", monthly: "عدد كل شهر", once: "عدد للمدة كلها", upTo: "حد أقصى إذا طلب العميل", upToShort: "حد أقصى", available: "متاح", confirmTitle: "يحتاج تأكيد", confirmHint: "بنود يسجلها الموظف وما تحدثت من فترة. خلصت لو للحين؟", stillOpen: "للحين باقي", addOne: "خلص واحد", nearEnd: "المدة قربت تنتهي", overdue: "انتهت المدة", updated: "آخر تحديث", never: "ما تحدث للحين", tick: "تم", notYet: "لم يتم", renew: "تجديد بنفس البنود", addItem: "إضافة بند", cancel: "إلغاء", save: "حفظ", saving: "جارٍ الحفظ...", close: "إغلاق", more: "زيادة", less: "تنقيص", deleteTitle: "حذف الاتفاق؟", deleteBody: "بينحذف الاتفاق وبنوده والأعداد المسجلة يدوياً. التقارير والمنشورات ما تتأثر.",
   },
   EN: {
@@ -54,7 +54,7 @@ const copy = {
     loading: "Loading...", loadError: "Could not load agreements. Try again.", saveError: "Could not save. Try again.", empty: "No clients", emptyHint: "Add a client from the Clients page first.", noAgreement: "No agreement yet", noAgreementHint: "Add the agreed items to start tracking.", noAgreementTeam: "HR adds the agreed items, then tracking starts.", clientSubtitle: "This client's agreements, where we are, and what is left.", search: "Search clients", noResults: "No client by that name",
     done: "Done", of: "of", remaining: "Left", daysLeft: "Days left", late: "Late", item: "Item", total: "Total", complete: "Complete", ended: "Ended", upcoming: "Not started", onTrack: "On track",
     invoice: "Invoice", notConnected: "Instagram is not connected, so posts are not counted until it is linked from Connected accounts.", notSynced: "Instagram is connected but has not synced yet.", synced: "Last Instagram sync",
-    agreementTitle: "Agreement name", number: "Invoice number", start: "Start", end: "End or delivery", notes: "Notes", items: "Items", itemsHint: "Write any item as the client agreed it, without prices, and choose how to track it.", quantity: "Quantity", repeat: "How to track", source: "Counted from",
+    agreementTitle: "Agreement name", number: "Invoice number", start: "Start", end: "End or delivery", notes: "Notes", items: "Items", itemsHint: "Write the item as agreed, without prices. The line under each item says what will be counted.", quantity: "Quantity", repeat: "How is it tracked?", source: "Counted from",
     tickOnly: "Done mark (no quantity)", monthly: "Quantity every month", once: "Quantity for the whole period", upTo: "Up to, if the client asks", upToShort: "Up to", available: "available", confirmTitle: "Needs confirmation", confirmHint: "Staff-logged items with no recent update. Are they done?", stillOpen: "Still open", addOne: "One more done", nearEnd: "Ending soon", overdue: "Period ended", updated: "Last update", never: "Never updated", tick: "Done", notYet: "Not done", renew: "Renew with the same items", addItem: "Add item", cancel: "Cancel", save: "Save", saving: "Saving...", close: "Close", more: "Increase", less: "Decrease", deleteTitle: "Delete agreement?", deleteBody: "The agreement, its items and manual counts will be deleted. Reports and posts are not affected.",
   },
 };
@@ -366,8 +366,85 @@ function AgreementCard({ agreement, arabic, t, busy, canManage, onEdit, onRenew,
 type Tracking = AgreementRecurrence | "TICK";
 type DraftItem = { key: number; id?: string; title: string; quantity: string; tracking: Tracking; source: AgreementSource };
 const isTick = (item: AgreementItem) => item.source === "MANUAL" && item.recurrence === "TOTAL" && item.quantity === 1;
+const trackings: Tracking[] = ["TICK", "MONTHLY", "TOTAL", "UP_TO"];
+const trackingExamples: Record<"AR" | "EN", Record<Tracking, string>> = {
+  AR: { TICK: "يُنجز مرة واحدة، مثل توثيق الحساب", MONTHLY: "يتكرر كل شهر، مثل 5 ريلز شهريًا", TOTAL: "عدد واحد للاتفاق كله، مثل يومي تصوير", UP_TO: "فقط عند الطلب، مثل تعديلين مجانيين" },
+  EN: { TICK: "Done once, like account verification", MONTHLY: "Repeats every month, like 5 reels a month", TOTAL: "One number for the whole agreement, like 2 shoot days", UP_TO: "Only on request, like 2 free revisions" },
+};
 let nextKey = 0;
 const blankItem = (): DraftItem => ({ key: nextKey++, title: "", quantity: "1", tracking: "TICK", source: "MANUAL" });
+
+/** The four ways to track an item, each with an example. Works like a native select from the keyboard. */
+function TrackingPicker({ value, arabic, t, onChange }: { value: Tracking; arabic: boolean; t: Copy; onChange: (value: Tracking) => void }) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const names: Record<Tracking, string> = { TICK: t.tickOnly, MONTHLY: t.monthly, TOTAL: t.once, UP_TO: t.upTo };
+  useEffect(() => {
+    if (!open) return;
+    list.current?.scrollIntoView({ block: "nearest" });
+    list.current?.querySelector<HTMLElement>("[aria-selected=true]")?.focus({ preventScroll: true });
+  }, [open]);
+  const close = () => {
+    setOpen(false);
+    button.current?.focus({ preventScroll: true });
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+    if (step) {
+      event.preventDefault();
+      if (!open) return setOpen(true);
+      const options = [...(list.current?.children ?? [])] as HTMLElement[];
+      options[Math.min(options.length - 1, Math.max(0, options.indexOf(document.activeElement as HTMLElement) + step))]?.focus();
+    } else if (event.key === "Escape" && open) {
+      event.preventDefault();
+      close();
+    }
+  };
+  return (
+    <div className="followup-tracking" onKeyDown={onKeyDown} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
+      <button ref={button} type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={`${t.repeat} ${names[value]}`} onClick={() => setOpen(!open)}><span>{names[value]}</span><ChevronDown size={14} /></button>
+      {open && (
+        <div ref={list} role="listbox" aria-label={t.repeat}>
+          {trackings.map((tracking) => (
+            <button key={tracking} type="button" role="option" tabIndex={-1} aria-selected={tracking === value} onClick={() => { onChange(tracking); close(); }}>
+              <b>{names[tracking]}</b>
+              <small>{trackingExamples[arabic ? "AR" : "EN"][tracking]}</small>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** How many months the agreement covers, or null while its dates are missing or not usable yet. */
+function monthsBetween(startDate: string, endDate: string) {
+  const [start, end] = [new Date(startDate), new Date(endDate)];
+  const days = (end.valueOf() - start.valueOf()) / 86_400_000;
+  // The server accepts up to 36 months; a half-typed year must not count centuries of them.
+  return days >= 0 && days <= 1100 ? agreementPeriods(start, end).length : null;
+}
+
+function arabicMonths(count: number) {
+  return count === 2 ? "شهرين" : count <= 10 ? `${count} أشهر` : `${count} شهرًا`;
+}
+
+/** Says in one sentence what the row above will count, so a wrong choice is noticed before saving. */
+function ItemSummary({ item, months, arabic }: { item: DraftItem; months: number | null; arabic: boolean }) {
+  if (item.tracking === "TICK") return <p>{arabic ? <>يضغط الموظف <b>تم</b> عند الإنجاز.</> : <>Staff press <b>Done</b> when it is finished.</>}</p>;
+  const quantity = Number(item.quantity);
+  if (!Number.isInteger(quantity) || quantity < 1) return null;
+  const counted = item.source === "MANUAL"
+    ? arabic ? "يسجّله الموظف عند الإنجاز." : "Staff log it when done."
+    : item.source === "REPORT"
+      ? arabic ? "يُحسب تلقائيًا من التقارير المعتمدة." : "Counted automatically from approved reports."
+      : arabic ? "يُحسب تلقائيًا من Instagram." : "Counted automatically from Instagram.";
+  if (item.tracking === "UP_TO") return <p>{arabic ? <>متاح حتى <b>{quantity}</b> إذا طلب العميل، ولا يُحسب متأخرًا.</> : <>Up to <b>{quantity}</b> if the client asks, never late.</>} {counted}</p>;
+  if (item.tracking === "MONTHLY" && !months) return <p>{arabic ? <>المتفق عليه <b>{quantity}</b> كل شهر.</> : <><b>{quantity}</b> every month.</>} {counted}</p>;
+  if (item.tracking === "MONTHLY" && months! > 1) return <p>{arabic ? <>المتفق عليه {quantity} كل شهر × {arabicMonths(months!)} = <b>{quantity * months!}</b>.</> : <>{quantity} every month × {months} months = <b>{quantity * months!}</b>.</>} {counted}</p>;
+  return <p>{arabic ? <>المتفق عليه <b>{quantity}</b> طوال الاتفاق.</> : <><b>{quantity}</b> for the whole agreement.</>} {counted}</p>;
+}
 
 function AgreementModal({ agreement, renewFrom, clients, defaultClientId, arabic, t, onClose, onSaved }: {
   agreement: Agreement | null;
@@ -416,6 +493,7 @@ function AgreementModal({ agreement, renewFrom, clients, defaultClientId, arabic
     }
   };
   const labels = sourceLabels[arabic ? "AR" : "EN"];
+  const months = monthsBetween(form.startDate, form.endDate);
   return (
     <div className="modal-backdrop" role="presentation">
       <form className="card sponsored-ad-modal followup-modal" role="dialog" aria-modal="true" aria-labelledby="followup-modal-title" onSubmit={(event) => void save(event)}>
@@ -439,20 +517,19 @@ function AgreementModal({ agreement, renewFrom, clients, defaultClientId, arabic
         <div className="followup-items">
           <h3>{t.items}</h3>
           <p>{t.itemsHint}</p>
+          <div className="followup-item-fields followup-item-head" aria-hidden="true"><span>{t.item}</span><span>{t.repeat}</span><span>{t.quantity}</span><span>{t.source}</span></div>
           {items.map((item) => (
-            <div className="followup-item-fields" key={item.key}>
-              <input required maxLength={160} aria-label={t.item} placeholder={t.item} value={item.title} onChange={(event) => change(item.key, { title: event.target.value })} />
-              <select aria-label={t.repeat} value={item.tracking} onChange={(event) => change(item.key, { tracking: event.target.value as Tracking })}>
-                <option value="TICK">{t.tickOnly}</option>
-                <option value="MONTHLY">{t.monthly}</option>
-                <option value="TOTAL">{t.once}</option>
-                <option value="UP_TO">{t.upTo}</option>
-              </select>
-              {item.tracking !== "TICK" && <input required type="number" min={1} max={1000} aria-label={t.quantity} placeholder={t.quantity} value={item.quantity} onChange={(event) => change(item.key, { quantity: event.target.value })} />}
-              {item.tracking !== "TICK" && <select aria-label={t.source} value={item.source} onChange={(event) => change(item.key, { source: event.target.value as AgreementSource })}>
-                {(Object.keys(labels) as AgreementSource[]).map((source) => <option key={source} value={source}>{labels[source]}</option>)}
-              </select>}
-              <button type="button" className="mini danger" aria-label={`${t.remove}: ${item.title}`} disabled={items.length === 1} onClick={() => setItems((current) => current.filter((entry) => entry.key !== item.key))}><Trash2 size={14} /></button>
+            <div className="followup-item" key={item.key}>
+              <div className="followup-item-fields">
+                <input required maxLength={160} aria-label={t.item} placeholder={t.item} value={item.title} onChange={(event) => change(item.key, { title: event.target.value })} />
+                <TrackingPicker value={item.tracking} arabic={arabic} t={t} onChange={(tracking) => change(item.key, { tracking })} />
+                {item.tracking !== "TICK" && <input required type="number" min={1} max={1000} aria-label={t.quantity} placeholder={t.quantity} value={item.quantity} onChange={(event) => change(item.key, { quantity: event.target.value })} />}
+                {item.tracking !== "TICK" && <select aria-label={t.source} value={item.source} onChange={(event) => change(item.key, { source: event.target.value as AgreementSource })}>
+                  {(Object.keys(labels) as AgreementSource[]).map((source) => <option key={source} value={source}>{labels[source]}</option>)}
+                </select>}
+                <button type="button" className="mini danger" aria-label={`${t.remove}: ${item.title}`} disabled={items.length === 1} onClick={() => setItems((current) => current.filter((entry) => entry.key !== item.key))}><Trash2 size={14} /></button>
+              </div>
+              <ItemSummary item={item} months={months} arabic={arabic} />
             </div>
           ))}
           <button type="button" className="btn quiet compact" onClick={() => setItems((current) => [...current, blankItem()])}><Plus size={14} />{t.addItem}</button>
