@@ -47,7 +47,7 @@ const failed = (status: 400 | 404 | 409, error: string): SaveResult => ({ ok: fa
 export async function createAgreement({ items, ...agreement }: AgreementInput): Promise<SaveResult> {
   if (!(await db.client.findUnique({ where: { id: agreement.clientId }, select: { id: true } }))) return failed(404, "العميل غير موجود.");
   const created = await db.clientAgreement.create({
-    data: { ...agreement, items: { create: items.map(({ title, quantity, recurrence, source }, sortOrder) => ({ title, quantity, recurrence, source, sortOrder })) } },
+    data: { ...agreement, items: { create: items.map(({ title, quantity, recurrence, source, notes }, sortOrder) => ({ title, quantity, recurrence, source, notes, sortOrder })) } },
     select: { id: true },
   });
   return { ok: true, id: created.id };

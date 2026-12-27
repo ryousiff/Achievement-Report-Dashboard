@@ -24,6 +24,7 @@ const itemFields = {
   quantity: z.number().int().min(1).max(1000).describe("How many. Per month when recurrence is MONTHLY. 1 for something simply done or not done."),
   recurrence: z.enum(agreementRecurrences).describe("MONTHLY: this many every month. TOTAL: this many over the whole agreement. UP_TO: a maximum if the client asks, never owed."),
   source: z.enum(agreementSources).describe("How it is counted. INSTAGRAM_POST: every feed post. INSTAGRAM_STILL: images and carousels. INSTAGRAM_IMAGE: single images/designs. INSTAGRAM_CAROUSEL: carousels. INSTAGRAM_VIDEO: reels. REPORT: approved performance reports. MANUAL: the team records it (shoots, event coverage, ads, verification, anything else)."),
+  notes: z.string().max(500).optional().describe("A short note about this item, only if there is one. No amounts of money. When editing, leave it out to keep the current note; send an empty text to clear it."),
 };
 const agreementFields = {
   clientId: z.string().describe("From list_clients."),
@@ -52,6 +53,7 @@ function describeAgreement(agreement: Awaited<ReturnType<typeof listAgreements>>
     items: agreement.items.map((item) => ({
       itemId: item.id,
       title: item.title,
+      notes: item.notes,
       recurrence: item.recurrence,
       source: item.source,
       quantity: item.quantity,

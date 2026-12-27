@@ -590,6 +590,7 @@ model ClientAgreementItem {
   recurrence  AgreementItemRecurrence   @default(MONTHLY)
   source      AgreementItemSource       @default(MANUAL)
   sortOrder   Int                       @default(0)
+  notes       String?
   agreement   ClientAgreement           @relation(fields: [agreementId], references: [id], onDelete: Cascade)
   progress    ClientAgreementProgress[]
 

@@ -47,7 +47,7 @@ export function renewalDates(startDate: Date, endDate: Date) {
   return { start, end };
 }
 
-export type AgreementItemInput = { id?: string; title: string; quantity: number; recurrence: AgreementRecurrence; source: AgreementSource };
+export type AgreementItemInput = { id?: string; title: string; quantity: number; recurrence: AgreementRecurrence; source: AgreementSource; /** Left out when the caller did not send it, so an existing note is kept. */ notes?: string | null };
 export type AgreementInput = { clientId: string; title: string; invoiceNumber: string | null; startDate: Date; endDate: Date; notes: string | null; items: AgreementItemInput[] };
 export type AgreementParseResult = { ok: true; data: AgreementInput } | { ok: false; error: string };
 
@@ -63,6 +63,14 @@ function day(value: unknown) {
 
 const currency = "(?:BHD|BD|USD|SAR|AED|KWD|QAR|OMR|\\$|د\\.\\s?ب|دينار|دنانير|ريال|درهم|دولار|فلس)";
 const amountPattern = new RegExp(`[\\d٠-٩]\\s*${currency}|${currency}\\.?\\s*[\\d٠-٩]`, "i");
+
+const amountError = "تُحفظ الاتفاقات بدون مبالغ. احذفي المبلغ واتركي وصف العمل.";
+export const MAX_ITEM_NOTES = 500;
+
+export function parseItemNotes(value: string): { ok: true; notes: string | null } | { ok: false; error: string } {
+  const notes = text(value, MAX_ITEM_NOTES);
+  return amountPattern.test(notes) ? { ok: false, error: amountError } : { ok: true, notes: notes || null };
+}
 
 export function parseAgreementInput(body: unknown): AgreementParseResult {
   const fail = (error: string): AgreementParseResult => ({ ok: false, error });
@@ -87,9 +95,9 @@ export function parseAgreementInput(body: unknown): AgreementParseResult {
     const quantity = Number(item.quantity);
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) return fail(`عدد "${itemTitle}" غير صحيح.`);
     if (!agreementRecurrences.includes(item.recurrence as AgreementRecurrence) || !agreementSources.includes(item.source as AgreementSource)) return fail(`إعدادات "${itemTitle}" غير صحيحة.`);
-    items.push({ ...(typeof item.id === "string" && item.id ? { id: item.id } : {}), title: itemTitle, quantity, recurrence: item.recurrence as AgreementRecurrence, source: item.source as AgreementSource });
+    items.push({ ...(typeof item.id === "string" && item.id ? { id: item.id } : {}), title: itemTitle, quantity, recurrence: item.recurrence as AgreementRecurrence, source: item.source as AgreementSource, ...(typeof item.notes === "string" ? { notes: text(item.notes, MAX_ITEM_NOTES) || null } : {}) });
   }
-  if ([title, text(raw.notes, 2000), ...items.map((item) => item.title)].some((value) => amountPattern.test(value))) return fail("الاتفاق ينحفظ بدون مبالغ. شيلي المبلغ وخلي وصف الشغل.");
+  if ([title, text(raw.notes, 2000), ...items.flatMap((item) => [item.title, item.notes ?? ""])].some((value) => amountPattern.test(value))) return fail(amountError);
   return { ok: true, data: { clientId, title, invoiceNumber: text(raw.invoiceNumber, 60) || null, startDate, endDate, notes: text(raw.notes, 2000) || null, items } };
 }
 
@@ -97,7 +105,7 @@ export type AgreementRecord = {
   createdAt?: Date;
   startDate: Date;
   endDate: Date;
-  items: Array<{ id: string; title: string; quantity: number; recurrence: AgreementRecurrence; source: AgreementSource; progress: Array<{ periodIndex: number; done: number; updatedAt?: Date; updatedBy?: string | null }> }>;
+  items: Array<{ id: string; title: string; quantity: number; recurrence: AgreementRecurrence; source: AgreementSource; notes?: string | null; progress: Array<{ periodIndex: number; done: number; updatedAt?: Date; updatedBy?: string | null }> }>;
 };
 export type DeliveredWork = {
   /** The client's own Instagram posts, with Meta's raw media_type. */
@@ -158,7 +166,7 @@ export function agreementProgress(agreement: AgreementRecord, work: DeliveredWor
     const quietSince = last?.updatedAt ?? new Date(Math.max(agreement.startDate.valueOf(), agreement.createdAt?.valueOf() ?? 0));
     const quietDays = (now.valueOf() - quietSince.valueOf()) / DAY_MS;
     const forgotten = nearEnd ? !last || quietDays >= CONFIRM_AFTER_DAYS_NEAR_END : quietDays >= CONFIRM_AFTER_DAYS;
-    return { confirm: open && forgotten ? { ...open, nearEnd } : null, updatedAt: last?.updatedAt?.toISOString() ?? null, updatedBy: last?.updatedBy ?? null, id: item.id, title: item.title, quantity: item.quantity, recurrence: item.recurrence, source: item.source, byPeriod, done, agreed, remaining: Math.max(0, agreed - done), late: Math.max(0, due - done) };
+    return { confirm: open && forgotten ? { ...open, nearEnd } : null, updatedAt: last?.updatedAt?.toISOString() ?? null, updatedBy: last?.updatedBy ?? null, id: item.id, title: item.title, notes: item.notes ?? null, quantity: item.quantity, recurrence: item.recurrence, source: item.source, byPeriod, done, agreed, remaining: Math.max(0, agreed - done), late: Math.max(0, due - done) };
   });
   const owed = items.filter((item) => item.recurrence !== "UP_TO");
   const agreed = owed.reduce((sum, item) => sum + item.agreed, 0);
