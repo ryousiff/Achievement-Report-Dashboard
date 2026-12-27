@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agreementPeriods, agreementProgress, parseAgreementInput, renewalDates, WHOLE_AGREEMENT, type AgreementRecord } from "./client-agreements";
+import { agreementPeriods, agreementProgress, parseAgreementInput, parseItemNotes, renewalDates, WHOLE_AGREEMENT, type AgreementRecord } from "./client-agreements";
 
 const d = (value: string) => new Date(`${value}T00:00:00.000Z`);
 const post = (mediaType: string, at: string) => ({ mediaType, publishedAt: new Date(at) });
@@ -112,6 +112,16 @@ describe("parseAgreementInput", () => {
   });
   it.each([[{ clientId: "" }], [{ endDate: "2026-10-01" }], [{ startDate: "2026-02-31" }], [{ items: [] }], [{ endDate: "2099-01-01" }], [{ items: [{ ...valid.items[0], quantity: 0 }] }], [{ items: [{ ...valid.items[0], source: "ZOHO" }] }]])("rejects %j", (change) => {
     expect(parseAgreementInput({ ...valid, ...change }).ok).toBe(false);
+  });
+  it("keeps item notes, tells a cleared note from one that was not sent, and refuses amounts in them", () => {
+    const withNotes = (notes?: unknown) => parseAgreementInput({ ...valid, items: [{ ...valid.items[0], notes }] });
+    const saved = (notes?: unknown) => { const result = withNotes(notes); return result.ok ? result.data.items[0] : null; };
+    expect(saved(" مقاس ستوري ")).toMatchObject({ notes: "مقاس ستوري" });
+    expect(saved("")).toMatchObject({ notes: null });
+    expect(saved()).not.toHaveProperty("notes");
+    expect(withNotes("50 BHD").ok).toBe(false);
+    expect(parseItemNotes("50 BHD").ok).toBe(false);
+    expect(parseItemNotes("  ")).toEqual({ ok: true, notes: null });
   });
   it("refuses amounts of money but keeps ordinary numbers", () => {
     const withTitle = (title: string) => parseAgreementInput({ ...valid, items: [{ ...valid.items[0], title }] }).ok;

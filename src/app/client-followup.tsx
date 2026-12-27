@@ -2,12 +2,13 @@
 
 import { Fragment, type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { AlertCircle, ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronDown, ClipboardList, ChevronLeft, ChevronRight, Pencil, Plus, RefreshCw, Save, Trash2, Users, X, Zap } from "lucide-react";
-import { agreementPeriods, renewalDates, type AgreementRecurrence, type AgreementSource } from "@/lib/client-agreements";
+import { agreementPeriods, MAX_ITEM_NOTES, renewalDates, type AgreementRecurrence, type AgreementSource } from "@/lib/client-agreements";
 
 type FollowupClient = { id: string; name: string; logoUrl?: string | null };
 type AgreementItem = {
   id: string;
   title: string;
+  notes: string | null;
   quantity: number;
   recurrence: AgreementRecurrence;
   source: AgreementSource;
@@ -47,7 +48,7 @@ const copy = {
     done: "المنجز", of: "من", remaining: "الباقي", daysLeft: "الأيام الباقية", late: "متأخر", item: "البند", total: "الإجمالي", complete: "مكتمل", ended: "منتهي", upcoming: "لم يبدأ", onTrack: "يسير حسب الاتفاق",
     invoice: "فاتورة", notConnected: "حساب Instagram غير مربوط، ولن تُحسب المنشورات حتى يُربط من صفحة الحسابات المتصلة.", notSynced: "حساب Instagram مربوط، لكن لم تتم مزامنته بعد.", synced: "آخر مزامنة لـ Instagram",
     agreementTitle: "اسم الاتفاق", number: "رقم الفاتورة", start: "البداية", end: "النهاية أو التسليم", notes: "ملاحظات", items: "البنود", itemsHint: "اكتبي البند كما هو في الاتفاق، بدون مبالغ. السطر تحت كل بند يوضح ما سيُحسب.", quantity: "العدد", repeat: "كيف يُتابَع؟", source: "من أين يُحسب؟",
-    tickOnly: "علامة تم (بدون عدد)", monthly: "عدد كل شهر", once: "عدد للمدة كلها", upTo: "حد أقصى إذا طلب العميل", upToShort: "حد أقصى", available: "متاح", confirmTitle: "يحتاج تأكيد", confirmHint: "هل انتهت هذه البنود؟ لم يحدّثها أحد منذ فترة.", stillOpen: "لم ينتهِ بعد", addOne: "أُنجز واحد", nearEnd: "اقتربت نهاية المدة", overdue: "انتهت المدة", updated: "آخر تحديث", never: "لم يُسجَّل عليه شيء بعد", tick: "تم", notYet: "لم يتم", renew: "تجديد بنفس البنود", renewShort: "تجديد", editShort: "تعديل", filterAll: "الكل", filterLate: "متأخر", filterConfirm: "يحتاج تأكيد", doneCount: "أُنجز", left: "باقي", automatic: "يُحسب تلقائيًا", automaticHint: "لا يحتاج إلى تسجيل", manual: "يسجّله الموظف", manualHint: "سجّليه عند الإنجاز", waiting: "بانتظار التأكيد أعلاه", addItem: "إضافة بند", cancel: "إلغاء", save: "حفظ", saving: "جارٍ الحفظ...", close: "إغلاق", more: "زيادة", less: "تنقيص", deleteTitle: "حذف الاتفاق؟", deleteBody: "سيُحذف الاتفاق وبنوده والأعداد المسجلة يدويًا. لن تتأثر التقارير والمنشورات.",
+    tickOnly: "علامة تم (بدون عدد)", monthly: "عدد كل شهر", once: "عدد للمدة كلها", upTo: "حد أقصى إذا طلب العميل", upToShort: "حد أقصى", available: "متاح", confirmTitle: "يحتاج تأكيد", confirmHint: "هل انتهت هذه البنود؟ لم يحدّثها أحد منذ فترة.", stillOpen: "لم ينتهِ بعد", addOne: "أُنجز واحد", nearEnd: "اقتربت نهاية المدة", overdue: "انتهت المدة", updated: "آخر تحديث", never: "لم يُسجَّل عليه شيء بعد", tick: "تم", notYet: "لم يتم", renew: "تجديد بنفس البنود", renewShort: "تجديد", editShort: "تعديل", filterAll: "الكل", filterLate: "متأخر", filterConfirm: "يحتاج تأكيد", doneCount: "أُنجز", left: "باقي", automatic: "يُحسب تلقائيًا", automaticHint: "لا يحتاج إلى تسجيل", manual: "يسجّله الموظف", manualHint: "سجّليه عند الإنجاز", waiting: "بانتظار التأكيد أعلاه", addNote: "إضافة ملاحظة", editNote: "تعديل الملاحظة", itemNote: "ملاحظة على البند (اختياري)", addItem: "إضافة بند", cancel: "إلغاء", save: "حفظ", saving: "جارٍ الحفظ...", close: "إغلاق", more: "زيادة", less: "تنقيص", deleteTitle: "حذف الاتفاق؟", deleteBody: "سيُحذف الاتفاق وبنوده والأعداد المسجلة يدويًا. لن تتأثر التقارير والمنشورات.",
   },
   EN: {
     title: "Client follow-up", subtitle: "Choose a client to see their agreement, where we are, and what is left.", all: "All clients", client: "Client", add: "Add agreement", edit: "Edit agreement", remove: "Delete",
@@ -55,7 +56,7 @@ const copy = {
     done: "Done", of: "of", remaining: "Left", daysLeft: "Days left", late: "Late", item: "Item", total: "Total", complete: "Complete", ended: "Ended", upcoming: "Not started", onTrack: "On track",
     invoice: "Invoice", notConnected: "Instagram is not connected, so posts are not counted until it is linked from Connected accounts.", notSynced: "Instagram is connected but has not synced yet.", synced: "Last Instagram sync",
     agreementTitle: "Agreement name", number: "Invoice number", start: "Start", end: "End or delivery", notes: "Notes", items: "Items", itemsHint: "Write the item as agreed, without prices. The line under each item says what will be counted.", quantity: "Quantity", repeat: "How is it tracked?", source: "Counted from",
-    tickOnly: "Done mark (no quantity)", monthly: "Quantity every month", once: "Quantity for the whole period", upTo: "Up to, if the client asks", upToShort: "Up to", available: "available", confirmTitle: "Needs confirmation", confirmHint: "Staff-logged items with no recent update. Are they done?", stillOpen: "Still open", addOne: "One more done", nearEnd: "Ending soon", overdue: "Period ended", updated: "Last update", never: "Never updated", tick: "Done", notYet: "Not done", renew: "Renew with the same items", renewShort: "Renew", editShort: "Edit", filterAll: "All", filterLate: "Late", filterConfirm: "Needs confirmation", doneCount: "Done", left: "Left", automatic: "Counted automatically", automaticHint: "nothing to log", manual: "Logged by staff", manualHint: "log it when done", waiting: "Waiting for confirmation above", addItem: "Add item", cancel: "Cancel", save: "Save", saving: "Saving...", close: "Close", more: "Increase", less: "Decrease", deleteTitle: "Delete agreement?", deleteBody: "The agreement, its items and manual counts will be deleted. Reports and posts are not affected.",
+    tickOnly: "Done mark (no quantity)", monthly: "Quantity every month", once: "Quantity for the whole period", upTo: "Up to, if the client asks", upToShort: "Up to", available: "available", confirmTitle: "Needs confirmation", confirmHint: "Staff-logged items with no recent update. Are they done?", stillOpen: "Still open", addOne: "One more done", nearEnd: "Ending soon", overdue: "Period ended", updated: "Last update", never: "Never updated", tick: "Done", notYet: "Not done", renew: "Renew with the same items", renewShort: "Renew", editShort: "Edit", filterAll: "All", filterLate: "Late", filterConfirm: "Needs confirmation", doneCount: "Done", left: "Left", automatic: "Counted automatically", automaticHint: "nothing to log", manual: "Logged by staff", manualHint: "log it when done", waiting: "Waiting for confirmation above", addNote: "Add a note", editNote: "Edit note", itemNote: "Note about this item (optional)", addItem: "Add item", cancel: "Cancel", save: "Save", saving: "Saving...", close: "Close", more: "Increase", less: "Decrease", deleteTitle: "Delete agreement?", deleteBody: "The agreement, its items and manual counts will be deleted. Reports and posts are not affected.",
   },
 };
 type Copy = (typeof copy)["AR"];
@@ -213,6 +214,17 @@ export function ClientFollowup({ clients, arabic, canManage, clientId, onSelectC
     }
   };
 
+  /** Returns what went wrong, for the note itself to show, or null once saved. */
+  const saveNote = async (agreementId: string, itemId: string, notes: string) => {
+    try {
+      const response = await fetch(`/api/agreements/${agreementId}/notes`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ itemId, notes }) });
+      if (!response.ok) return ((await response.json().catch(() => ({}))) as { error?: string }).error ?? t.saveError;
+    } catch {
+      return t.saveError;
+    }
+    await load();
+    return null;
+  };
   const saveProgress = (agreementId: string, itemId: string, periodIndex: number, done: number) => void send(`/api/agreements/${agreementId}/progress`, "PUT", { itemId, periodIndex, done });
   // The clients page owns the client list: everyone active there shows up here, agreement or not.
   const client = clients.find((entry) => entry.id === clientId) ?? null;
@@ -275,6 +287,7 @@ export function ClientFollowup({ clients, arabic, canManage, clientId, onSelectC
               onRenew={() => setEditing({ renew: agreement })}
               onDelete={() => setDeleting(agreement)}
               onProgress={(itemId, periodIndex, done) => saveProgress(agreement.id, itemId, periodIndex, done)}
+              onNote={(itemId, notes) => saveNote(agreement.id, itemId, notes)}
             />
           ))}
           {shown.length === 0 && (
@@ -321,7 +334,42 @@ export function ClientFollowup({ clients, arabic, canManage, clientId, onSelectC
   );
 }
 
-function AgreementCard({ agreement, arabic, t, busy, canManage, onEdit, onRenew, onDelete, onProgress }: {
+/** An item's note, written in place by anyone on the team. */
+function ItemNote({ item, t, onSave }: { item: AgreementItem; t: Copy; onSave: (notes: string) => Promise<string | null> }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const close = () => {
+    setDraft(null);
+    setError("");
+  };
+  if (draft === null) return (
+    <div className="followup-note">
+      {item.notes && <p>{item.notes}</p>}
+      <button type="button" aria-label={`${item.notes ? t.editNote : t.addNote}: ${item.title}`} onClick={() => setDraft(item.notes ?? "")}>{item.notes ? <Pencil size={12} /> : <><Plus size={12} />{t.addNote}</>}</button>
+    </div>
+  );
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    setSaving(true);
+    const problem = await onSave(draft);
+    setSaving(false);
+    if (problem) setError(problem);
+    else close();
+  };
+  return (
+    <form className="followup-note-form" onSubmit={(event) => void save(event)}>
+      <textarea autoFocus rows={2} maxLength={MAX_ITEM_NOTES} aria-label={`${t.itemNote}: ${item.title}`} value={draft} onChange={(event) => setDraft(event.target.value)} />
+      {error && <small className="client-error" role="alert">{error}</small>}
+      <div className="followup-actions">
+        <button className="btn primary compact" disabled={saving}>{saving ? t.saving : t.save}</button>
+        <button type="button" className="btn quiet compact" onClick={close}>{t.cancel}</button>
+      </div>
+    </form>
+  );
+}
+
+function AgreementCard({ agreement, arabic, t, busy, canManage, onEdit, onRenew, onDelete, onProgress, onNote }: {
   agreement: Agreement;
   arabic: boolean;
   t: Copy;
@@ -331,6 +379,7 @@ function AgreementCard({ agreement, arabic, t, busy, canManage, onEdit, onRenew,
   onRenew: () => void;
   onDelete: () => void;
   onProgress: (itemId: string, periodIndex: number, done: number) => void;
+  onNote: (itemId: string, notes: string) => Promise<string | null>;
 }) {
   const usesInstagram = agreement.items.some((item) => item.source.startsWith("INSTAGRAM"));
   const range = [agreement.startDate, agreement.endDate].map((date) => formatDay(date, arabic, { day: "numeric", month: "long", year: "numeric" })).join(" – ");
@@ -391,7 +440,7 @@ function AgreementCard({ agreement, arabic, t, busy, canManage, onEdit, onRenew,
             <h3 className="followup-group">{group.icon}{group.title} <small>{group.hint}</small></h3>
             {group.items.map((item) => (
               <div className="followup-row" role="row" key={item.id} style={{ gridTemplateColumns: columns }}>
-                <span role="cell"><b>{item.title}</b><small>{item.recurrence === "UP_TO" && `${t.upToShort} · `}{item.source === "MANUAL" ? lastUpdate(item, arabic, t) : countedFrom[arabic ? "AR" : "EN"][item.source]}</small></span>
+                <span role="cell"><b>{item.title}</b><small>{item.recurrence === "UP_TO" && `${t.upToShort} · `}{item.source === "MANUAL" ? lastUpdate(item, arabic, t) : countedFrom[arabic ? "AR" : "EN"][item.source]}</small><ItemNote item={item} t={t} onSave={(notes) => onNote(item.id, notes)} /></span>
                 {periods.map((period) => (
                   <span role="cell" key={period.index}>
                     {item.byPeriod && period.started ? counter(item, period.index, item.byPeriod[period.index], item.quantity) : <i>{item.byPeriod ? <bdi dir="ltr">0 / {item.quantity}</bdi> : "—"}</i>}
@@ -421,7 +470,7 @@ function AgreementCard({ agreement, arabic, t, busy, canManage, onEdit, onRenew,
 
 // A plain done mark is stored as one manual delivery for the whole agreement.
 type Tracking = AgreementRecurrence | "TICK";
-type DraftItem = { key: number; id?: string; title: string; quantity: string; tracking: Tracking; source: AgreementSource };
+type DraftItem = { key: number; id?: string; title: string; quantity: string; tracking: Tracking; source: AgreementSource; notes: string };
 const isTick = (item: AgreementItem) => item.source === "MANUAL" && item.recurrence === "TOTAL" && item.quantity === 1;
 const trackings: Tracking[] = ["TICK", "MONTHLY", "TOTAL", "UP_TO"];
 const trackingExamples: Record<"AR" | "EN", Record<Tracking, string>> = {
@@ -429,7 +478,7 @@ const trackingExamples: Record<"AR" | "EN", Record<Tracking, string>> = {
   EN: { TICK: "Done once, like account verification", MONTHLY: "Repeats every month, like 5 reels a month", TOTAL: "One number for the whole agreement, like 2 shoot days", UP_TO: "Only on request, like 2 free revisions" },
 };
 let nextKey = 0;
-const blankItem = (): DraftItem => ({ key: nextKey++, title: "", quantity: "1", tracking: "TICK", source: "MANUAL" });
+const blankItem = (): DraftItem => ({ key: nextKey++, title: "", quantity: "1", tracking: "TICK", source: "MANUAL", notes: "" });
 
 /** The four ways to track an item, each with an example. Works like a native select from the keyboard. */
 function TrackingPicker({ value, arabic, t, onChange }: { value: Tracking; arabic: boolean; t: Copy; onChange: (value: Tracking) => void }) {
@@ -520,7 +569,7 @@ function AgreementModal({ agreement, renewFrom, clients, defaultClientId, arabic
     notes: source?.notes ?? "",
   });
   const [items, setItems] = useState<DraftItem[]>(() => source
-    ? source.items.map((item) => ({ key: nextKey++, ...(agreement ? { id: item.id } : {}), title: item.title, quantity: String(item.quantity), tracking: isTick(item) ? "TICK" as const : item.recurrence, source: item.source }))
+    ? source.items.map((item) => ({ key: nextKey++, ...(agreement ? { id: item.id } : {}), title: item.title, quantity: String(item.quantity), tracking: isTick(item) ? "TICK" as const : item.recurrence, source: item.source, notes: item.notes ?? "" }))
     : [blankItem()]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -582,6 +631,7 @@ function AgreementModal({ agreement, renewFrom, clients, defaultClientId, arabic
                 </select>}
                 <button type="button" className="mini danger" aria-label={`${t.remove}: ${item.title}`} disabled={items.length === 1} onClick={() => setItems((current) => current.filter((entry) => entry.key !== item.key))}><Trash2 size={14} /></button>
               </div>
+              <input className="followup-item-note" maxLength={MAX_ITEM_NOTES} aria-label={`${t.itemNote}: ${item.title}`} placeholder={t.itemNote} value={item.notes} onChange={(event) => change(item.key, { notes: event.target.value })} />
               <ItemSummary item={item} months={months} arabic={arabic} />
             </div>
           ))}
