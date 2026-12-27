@@ -1,8 +1,8 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { canManageAgreements } from "@/lib/access";
-import { agreementRecurrences, agreementSources, parseAgreementInput, WHOLE_AGREEMENT } from "@/lib/client-agreements";
-import { createAgreement, listAgreements, saveItemProgress, updateAgreement } from "@/lib/client-agreements-data";
+import { agreementRecurrences, agreementSources, MAX_ITEM_NOTES, parseAgreementInput, WHOLE_AGREEMENT } from "@/lib/client-agreements";
+import { createAgreement, listAgreements, saveItemNotes, saveItemProgress, updateAgreement } from "@/lib/client-agreements-data";
 import type { ConnectorUser } from "@/lib/claude-oauth";
 import { db } from "@/lib/db";
 
@@ -17,6 +17,8 @@ When an employee says client work is finished (for example "خلصنا تغطي�
 An item is done when the team finishes it. Do not wait for the client's approval.
 Items counted automatically (Instagram posts, reports) are never recorded by hand: say they are counted on their own.
 
+When an employee asks you to note something about an item (for example "اكتب ملاحظة على الريلز: بانتظار مواد العميل"), use set_item_note. Any item can have a note, including automatic ones. A note does not mark work as done.
+
 When HR gives you an invoice: list the items you read, with the period and how each will be tracked, wait for them to confirm, then call create_agreement. Never send prices, totals, tax or any amount.`;
 
 const itemFields = {
@@ -24,7 +26,7 @@ const itemFields = {
   quantity: z.number().int().min(1).max(1000).describe("How many. Per month when recurrence is MONTHLY. 1 for something simply done or not done."),
   recurrence: z.enum(agreementRecurrences).describe("MONTHLY: this many every month. TOTAL: this many over the whole agreement. UP_TO: a maximum if the client asks, never owed."),
   source: z.enum(agreementSources).describe("How it is counted. INSTAGRAM_POST: every feed post. INSTAGRAM_STILL: images and carousels. INSTAGRAM_IMAGE: single images/designs. INSTAGRAM_CAROUSEL: carousels. INSTAGRAM_VIDEO: reels. REPORT: approved performance reports. MANUAL: the team records it (shoots, event coverage, ads, verification, anything else)."),
-  notes: z.string().max(500).optional().describe("A short note about this item, only if there is one. No amounts of money. When editing, leave it out to keep the current note; send an empty text to clear it."),
+  notes: z.string().max(MAX_ITEM_NOTES).optional().describe("A short note about this item, only if there is one. No amounts of money. When editing, leave it out to keep the current note; send an empty text to clear it."),
 };
 const agreementFields = {
   clientId: z.string().describe("From list_clients."),
@@ -116,6 +118,21 @@ export function createClaudeServer(user: ConnectorUser) {
     if (!result.ok) return refuse(result.error);
     const saved = (await listAgreements(new Date(), item.agreement.clientId)).map(describeAgreement).flatMap((agreement) => agreement.items).find((entry) => entry.itemId === itemId);
     return reply({ saved });
+  });
+
+  server.registerTool("set_item_note", {
+    title: "Write a note on an item",
+    description: "Adds, edits or clears the note on one agreement item, automatic items included. Open to the whole team. Each item has one note, so read the client first: when there is already a note, keep its text and add to it unless the employee asks to replace it. Ask if you are not sure which item they mean. Never include amounts of money.",
+    inputSchema: {
+      itemId: z.string().describe("From get_client_followup."),
+      currentNote: z.string().describe("The item's note as you just read it, or an empty text if it has none. Nothing is saved if it has changed since."),
+      newNote: z.string().max(MAX_ITEM_NOTES).describe("The whole note as it should read now. An empty text clears it."),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  }, async ({ itemId, currentNote, newNote }) => {
+    if (!(await db.clientAgreementItem.findFirst({ where: { id: itemId, agreement: { client: { active: true } } }, select: { id: true } }))) return refuse("البند غير موجود.");
+    const result = await saveItemNotes({ itemId, notes: newNote, expected: currentNote });
+    return result.ok ? reply({ itemId, note: newNote.trim() || null }) : refuse(result.error);
   });
 
   server.registerTool("create_agreement", {

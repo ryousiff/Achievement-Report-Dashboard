@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { agreementPeriods, agreementProgress, WHOLE_AGREEMENT, type AgreementInput } from "@/lib/client-agreements";
+import { agreementPeriods, agreementProgress, parseItemNotes, WHOLE_AGREEMENT, type AgreementInput } from "@/lib/client-agreements";
 
 const DAY_MS = 86_400_000;
 
@@ -86,5 +86,17 @@ export async function saveItemProgress({ itemId, agreementId, periodIndex, done,
   const current = item.progress[0]?.done ?? 0;
   if (expected !== undefined && expected !== current) return failed(409, `العدد المسجل الحين ${current}، مو ${expected}. ما تغير شي.`);
   await db.clientAgreementProgress.upsert({ where: { itemId_periodIndex: { itemId, periodIndex } }, create: { itemId, periodIndex, done, updatedById: userId }, update: { done, updatedById: userId } });
+  return { ok: true, id: itemId };
+}
+
+/** Sets or clears one item's note. With `expected`, nothing is saved if someone changed it since the
+ * caller read it, so one employee's note never silently replaces another's. */
+export async function saveItemNotes({ itemId, agreementId, notes, expected }: { itemId: string; agreementId?: string; notes: string; expected?: string }): Promise<SaveResult> {
+  const input = parseItemNotes(notes);
+  if (!input.ok) return failed(400, input.error);
+  const item = await db.clientAgreementItem.findFirst({ where: { id: itemId, agreementId }, select: { notes: true } });
+  if (!item) return failed(404, "البند غير موجود.");
+  if (expected !== undefined && expected.trim() !== (item.notes ?? "")) return failed(409, `الملاحظة الحالية مختلفة: "${item.notes ?? ""}". لم يتغير شيء.`);
+  await db.clientAgreementItem.update({ where: { id: itemId }, data: { notes: input.notes } });
   return { ok: true, id: itemId };
 }
