@@ -35,6 +35,7 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Pr
             <ul className="connect-lines">
               <li>يجوف العملاء واتفاقاتهم في متابعة العملاء.</li>
               <li>يعلّم البنود اللي خلصها الفريق، ويطلع اسمك عليها.</li>
+              <li>يكتب ملاحظات على البنود.</li>
               {canManageAgreements(user) && <li>يضيف ويعدل اتفاقات العملاء.</li>}
             </ul>
             <form method="post" action="/api/oauth/authorize">
