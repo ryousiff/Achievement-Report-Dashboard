@@ -160,7 +160,6 @@
 .ad-card-thumb { position: relative; flex: 0 0 132px; width: 132px; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 10px; background: #f3efee; display: grid; place-items: center; color: #b7acae; }
 .ad-card-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ad-card-thumb svg { width: 26px; height: 26px; }
-.ad-card-src { position: absolute; bottom: 6px; inset-inline-start: 6px; padding: 2px 8px; border-radius: 999px; background: #000000b3; color: #fff; font: 700 10px Manrope, sans-serif; }
 .ad-card-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1; }
 .ad-card-head { display: flex; align-items: center; gap: 10px; }
 .ad-card-head b { flex: 1; min-width: 0; color: #3d3637; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -200,5 +199,5 @@
   .slide-frame:last-child { break-after: auto; page-break-after: auto; }
   .slide-frame > .slide { position: static; transform: none !important; }
   .slide-frame, .slide, .slide * { transition: none !important; animation: none !important; }
-  .slide::after, .media-card-type, .media-card-badge, .kpi-value, .slide-note, .ad-card-obj, .ad-card-src, .ad-budget-bar-fill { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .slide::after, .media-card-type, .media-card-badge, .kpi-value, .slide-note, .ad-card-obj, .ad-budget-bar-fill { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

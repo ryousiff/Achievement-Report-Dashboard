@@ -5,7 +5,7 @@
 
 import { db } from "@/lib/db";
 import { listClientAds, type ScopedAdInsight } from "@/lib/ads-insights";
-import { sponsoredAdPostSelect } from "@/lib/sponsored-ads-serializer";
+import { serializeSponsoredAd, sponsoredAdPostSelect } from "@/lib/sponsored-ads-serializer";
 import { mediaThumbnailUrl } from "@/lib/media-storage";
 import { combinedSponsoredAdSummary } from "@/lib/sponsored-ads";
 import { getAdCurrencyRates } from "@/lib/ad-currency";
@@ -213,6 +213,8 @@ export type AdsReportData = {
   status: "READY" | "UNAVAILABLE" | "ERROR";
   currency: string | null;
   campaigns: AdJourneyCampaign[];
+  /** The stored entries behind the manual cards, so the page can edit and delete them. */
+  manualAds: Array<ReturnType<typeof serializeSponsoredAd>>;
   totals: { adsCount: number; spendBhd: number | null; reach: number; impressions: number; clicks: number };
   budget: { plannedBudget: number; currency: string } | null;
   summary: ReturnType<typeof combinedSponsoredAdSummary>;
@@ -305,7 +307,7 @@ export async function buildAdsReport(clientId: string, year: number, month: numb
       campaignId: null,
       campaignName: null,
       objective: null,
-      objectiveLabel: "إدخال يدوي",
+      objectiveLabel: "",
       optimizationGoal: null,
       effectiveStatus: null,
       spend: Number(ad.actualSpend),
@@ -324,12 +326,13 @@ export async function buildAdsReport(clientId: string, year: number, month: numb
     })),
   ];
 
+  // These names are printed in the client's PDF, so they never say how an ad was entered.
+  const manualGroupName = autoAds.length > 0 ? "إعلانات أخرى" : "الإعلانات";
   const campaigns = new Map<string, AdJourneyCampaign>();
   for (const ad of journeyAds) {
     const key = ad.source === "manual" ? "manual" : (ad.campaignId ?? "uncategorized");
-    const name = ad.source === "manual" ? "إعلانات مدخلة يدوياً" : (ad.campaignName ?? "حملات Meta");
-    const label = ad.source === "manual" ? "إدخال يدوي" : ad.objectiveLabel;
-    const campaign = campaigns.get(key) ?? { key, name, objectiveLabel: label, ads: [] };
+    const name = ad.source === "manual" ? manualGroupName : (ad.campaignName ?? "حملات Meta");
+    const campaign = campaigns.get(key) ?? { key, name, objectiveLabel: ad.objectiveLabel, ads: [] };
     campaign.ads.push(ad);
     campaigns.set(key, campaign);
   }
@@ -342,7 +345,8 @@ export async function buildAdsReport(clientId: string, year: number, month: numb
   });
 
   const fx = await getAdCurrencyRates([currency, budget?.currency ?? null, ...manualAds.map((ad) => ad.currency)]);
-  const summary = combinedSponsoredAdSummary(
+  // After a failed Meta fetch only the manual spend is known, so there is no total to show.
+  const summary = status === "ERROR" ? null : combinedSponsoredAdSummary(
     year,
     month,
     budget,
@@ -358,6 +362,7 @@ export async function buildAdsReport(clientId: string, year: number, month: numb
     status,
     currency,
     campaigns: orderedCampaigns,
+    manualAds: manualAds.map(serializeSponsoredAd),
     totals: {
       adsCount: journeyAds.length,
       spendBhd: summary ? summary.totalActualSpend : null,

@@ -1,5 +1,15 @@
-import { describe, expect, it } from "vitest";
-import { adJourneyResult, objectiveLabel, pickResultSpec } from "@/lib/ads-report";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  db: { sponsoredAd: { findMany: vi.fn() }, clientAdBudget: { findUnique: vi.fn() }, socialPost: { findMany: vi.fn() } },
+  listClientAds: vi.fn(),
+  getAdCurrencyRates: vi.fn(),
+}));
+vi.mock("@/lib/db", () => ({ db: mocks.db }));
+vi.mock("@/lib/ads-insights", () => ({ listClientAds: mocks.listClientAds }));
+vi.mock("@/lib/ad-currency", () => ({ getAdCurrencyRates: mocks.getAdCurrencyRates }));
+
+import { adJourneyResult, buildAdsReport, objectiveLabel, pickResultSpec } from "@/lib/ads-report";
 
 const base = {
   actions: [] as Array<{ action_type?: string; value?: string }>,
@@ -98,5 +108,43 @@ describe("adJourneyResult", () => {
     expect(result.key).toBe("leads");
     expect(result.value).toBeNull();
     expect(result.costPerResult).toBeNull();
+  });
+});
+
+describe("buildAdsReport", () => {
+  const manual = {
+    id: "s1", clientId: "c1", socialPostId: null, title: "Contest", postUrl: null, actualSpend: 25, currency: "BHD",
+    startDate: new Date("2026-12-10"), endDate: new Date("2026-12-17"), budgetYear: 2026, budgetMonth: 12,
+    metaAdAccountId: null, metaAdId: "m1", paidReach: null, impressions: null, clicks: null, ctr: null, cpc: null, cpm: null,
+    createdAt: new Date("2026-12-10"), updatedAt: new Date("2026-12-10"), socialPost: null,
+  };
+  const metaAd = (metaAdId: string) => ({ metaAdId, name: metaAdId, instagramMediaId: null, previewUrl: null, campaignId: "k", campaignName: "K", campaignObjective: null, optimizationGoal: null, effectiveStatus: "ACTIVE", spend: 100, reach: 1, impressions: 1, clicks: 1, actions: [], costPerActionType: [] });
+
+  beforeEach(() => {
+    mocks.db.sponsoredAd.findMany.mockResolvedValue([manual]);
+    mocks.db.clientAdBudget.findUnique.mockResolvedValue({ plannedBudget: 200, currency: "BHD" });
+    mocks.getAdCurrencyRates.mockResolvedValue({ rates: { BHD: 1, USD: 0.376 }, updatedAt: null });
+  });
+
+  it("lists each ad once and returns the stored entry behind every manual card", async () => {
+    mocks.listClientAds.mockResolvedValue({ ads: [metaAd("m1"), metaAd("m2")], currency: "USD" });
+    const report = await buildAdsReport("c1", 2026, 12);
+    const cards = report.campaigns.flatMap((campaign) => campaign.ads);
+    expect(cards.map((ad) => ad.metaAdId).sort()).toEqual(["m1", "m2"]);
+    expect(report.manualAds.map((ad) => ad.id)).toEqual(cards.flatMap((ad) => ad.sponsoredAdId ?? []));
+    expect(report.summary?.totalActualSpend).toBeCloseTo(25 + 37.6);
+    expect(report.summary?.adsCount).toBe(2);
+    // The client's PDF prints these names, so they must not say an ad was entered by hand.
+    expect(report.campaigns.map((campaign) => campaign.name)).toEqual(["K", "إعلانات أخرى"]);
+    expect(JSON.stringify(report.campaigns)).not.toContain("يدوي");
+  });
+
+  it("keeps manual ads but gives no budget total when the Meta fetch failed", async () => {
+    mocks.listClientAds.mockRejectedValue(new Error("META_DOWN"));
+    const report = await buildAdsReport("c1", 2026, 12);
+    expect(report.status).toBe("ERROR");
+    expect(report.manualAds).toHaveLength(1);
+    expect(report.summary).toBeNull();
+    expect(report.totals.spendBhd).toBeNull();
   });
 });
