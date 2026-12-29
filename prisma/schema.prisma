@@ -436,6 +436,7 @@ model SyncJob {
 
   @@index([status, priority, runAfter])
   @@index([connectionId, type, status])
+  @@index([connectionId, createdAt])
 }
 
 model SyncRun {
