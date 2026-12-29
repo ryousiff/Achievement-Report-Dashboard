@@ -119,6 +119,8 @@ model ClaudeConnection {
   refreshHash         String?   @unique
   previousRefreshHash String?   @unique
   refreshExpiresAt    DateTime?
+  /// What the employee approved: "followup" (متابعة العملاء only) or "dashboard" (also clients, accounts, reports, ads).
+  scope               String    @default("followup")
   createdAt           DateTime  @default(now())
   user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 

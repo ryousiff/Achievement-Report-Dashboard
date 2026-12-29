@@ -1,5 +1,7 @@
 import { createHash, randomBytes } from "crypto";
+import type { Role } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
+import { actingUser } from "@/lib/acting-user";
 import { db } from "@/lib/db";
 
 const sessionCookieName = "kaan_session";
@@ -20,10 +22,15 @@ export function setSessionCookie(response: NextResponse, token: string, expiresA
   response.cookies.set(sessionCookieName, token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", expires: expiresAt, path: "/" });
 }
 
-export async function getSessionUser(request: { cookies: { get(name: string): { value: string } | undefined } }) {
+export const sessionUserSelect = { id: true, email: true, name: true, role: true, canManageAgreements: true, googleRefreshToken: true } as const;
+type SessionUser = { id: string; email: string; name: string | null; role: Role; canManageAgreements: boolean; googleRefreshToken: string | null; googleConnected: boolean };
+
+export async function getSessionUser(request: { cookies: { get(name: string): { value: string } | undefined } }): Promise<SessionUser | null> {
+  const acting = actingUser<Omit<SessionUser, "googleConnected">>(request);
+  if (acting) return { ...acting, googleConnected: Boolean(acting.googleRefreshToken) };
   const token = request.cookies.get(sessionCookieName)?.value;
   if (!token) return null;
-  const session = await db.session.findUnique({ where: { tokenHash: tokenHash(token) }, include: { user: { select: { id: true, email: true, name: true, role: true, canManageAgreements: true, googleRefreshToken: true } } } });
+  const session = await db.session.findUnique({ where: { tokenHash: tokenHash(token) }, include: { user: { select: sessionUserSelect } } });
   if (!session || session.expiresAt <= new Date()) {
     if (session) await db.session.delete({ where: { id: session.id } });
     return null;
