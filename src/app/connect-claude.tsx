@@ -7,20 +7,24 @@ const CONNECTORS_PAGE = "https://claude.ai/customize/connectors";
 
 const copy = {
   AR: {
-    subtitle: "اربط حسابك في كلود مرة واحدة، ثم اكتب له ما أنجزته ليسجّله في متابعة العملاء باسمك.",
+    subtitle: "اربط حسابك في كلود مرة واحدة، ثم اطلب منه ما تعمله في الداشبورد: متابعة العملاء والتقارير والإعلانات والعملاء وحساباتهم.",
     link: "رابط الربط", linkHint: "انسخ هذا الرابط، ستحتاج إليه في الخطوة الثالثة.", copyLink: "نسخ الرابط", copied: "تم النسخ", open: "فتح صفحة الروابط في كلود",
     steps: "خطوات الربط", connected: "كلود مربوط بحسابك", notConnected: "كلود غير مربوط بحسابك بعد", disconnect: "فصل كلود",
+    outdated: "ربطك الحالي يشمل متابعة العملاء فقط. ليعمل كلود على التقارير والإعلانات والعملاء أيضًا، اضغط فصل كلود، ثم أعد الربط من كلود ووافق.",
+    caution: "كلود يعمل بحسابك وصلاحياتك، وهو موجَّه بأن يسألك قبل أي حذف. اقرأ ما سيحذفه قبل أن توافق.",
     list: ["افتح صفحة الروابط في كلود بحسابك الذي تستخدمه في العمل.", "اضغط Add، ثم Add custom connector.", "الصق الرابط، ثم اضغط Continue. إذا ظهر خيار Sign-in method فاختر OAuth.", "اضغط Add، ثم Connect إذا ظهر لك.", "سجّل الدخول بحسابك في الداشبورد، ثم اضغط موافقة."],
-    examples: "ماذا تكتب لكلود بعد الربط؟", exampleTeam: ["خلصنا تغطية فعالية العميل", "ماذا بقي للعميل هذا الشهر؟", "اكتب ملاحظة على الريلز: بانتظار مواد العميل"], exampleHr: "هذه فاتورة عميل، أضف بنودها إلى متابعة العملاء",
+    examples: "ماذا تكتب لكلود بعد الربط؟", exampleTeam: ["خلصنا تغطية فعالية العميل", "ماذا بقي للعميل هذا الشهر؟", "أنشئ تقرير الشهر الماضي لهذا العميل واكتب مسودة التوصيات", "كم صرفنا على إعلانات العميل هذا الشهر؟"], exampleHr: "هذه فاتورة عميل، أضف بنودها إلى متابعة العملاء",
     automatic: "المنشورات والتقارير تُحسب تلقائيًا، ولا تحتاج إلى أن تكتبها لكلود.", error: "تعذر التحميل. أعد المحاولة.", retry: "إعادة المحاولة", loading: "جارٍ التحميل...",
     address: "عنوان الداشبورد غير مضبوط، ولن يتمكن كلود من الاتصال به. اطلب من المسؤول عن السيرفر ضبط NEXTAUTH_URL على العنوان العام الذي يبدأ بـ https.",
   },
   EN: {
-    subtitle: "Connect your Claude account once, then tell it what you finished and it records it in Client follow-up under your name.",
+    subtitle: "Connect your Claude account once, then ask it for what you do in the dashboard: client follow-up, reports, ads, clients and their accounts.",
     link: "Connection link", linkHint: "Copy this link. You need it in step 3.", copyLink: "Copy link", copied: "Copied", open: "Open Claude's connectors page",
     steps: "How to connect", connected: "Claude is connected to your account", notConnected: "Claude is not connected to your account yet", disconnect: "Disconnect Claude",
+    outdated: "Your current connection covers Client follow-up only. To let Claude work on reports, ads and clients too, press Disconnect Claude, then connect again from Claude and approve.",
+    caution: "Claude works with your account and permissions, and is told to ask before deleting anything. Read what it will delete before you agree.",
     list: ["Open Claude's connectors page with the account you use for work.", "Click Add, then Add custom connector.", "Paste the link, then click Continue. If you see Sign-in method, choose OAuth.", "Click Add, then Connect if it appears.", "Sign in with your dashboard account and approve."],
-    examples: "What can you tell Claude once connected?", exampleTeam: ["We finished the client's event coverage", "What is left for this client this month?", "Add a note on the reels: waiting for the client's material"], exampleHr: "Here is a client invoice, add its items to Client follow-up",
+    examples: "What can you tell Claude once connected?", exampleTeam: ["We finished the client's event coverage", "What is left for this client this month?", "Create last month's report for this client and draft the recommendations", "How much did we spend on this client's ads this month?"], exampleHr: "Here is a client invoice, add its items to Client follow-up",
     automatic: "Posts and reports are counted automatically, so there is no need to tell Claude about them.", error: "Could not load. Try again.", retry: "Try again", loading: "Loading...",
     address: "The dashboard's address is not set, so Claude cannot reach it. Ask whoever runs the server to set NEXTAUTH_URL to the public address starting with https.",
   },
@@ -28,7 +32,7 @@ const copy = {
 
 export function ConnectClaude({ arabic, userId, canManage }: { arabic: boolean; userId: string; canManage: boolean }) {
   const t = copy[arabic ? "AR" : "EN"];
-  const [connection, setConnection] = useState<{ url: string; connected: boolean } | null>(null);
+  const [connection, setConnection] = useState<{ url: string; connected: boolean; outdated: boolean } | null>(null);
   const [failed, setFailed] = useState(false);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -38,7 +42,7 @@ export function ConnectClaude({ arabic, userId, canManage }: { arabic: boolean; 
     try {
       const response = await fetch("/api/claude-connection");
       if (!response.ok) throw new Error("CLAUDE_CONNECTION_LOAD_FAILED");
-      setConnection((await response.json()) as { url: string; connected: boolean });
+      setConnection((await response.json()) as { url: string; connected: boolean; outdated: boolean });
       setFailed(false);
     } catch {
       setFailed(true);
@@ -81,6 +85,7 @@ export function ConnectClaude({ arabic, userId, canManage }: { arabic: boolean; 
               <span>{connection.connected ? <CheckCircle2 size={17} /> : <AlertCircle size={17} />}{connection.connected ? t.connected : t.notConnected}</span>
               {connection.connected && <button className="btn quiet compact" disabled={busy} onClick={() => void disconnect()}>{t.disconnect}</button>}
             </div>
+            {connection.outdated && <p className="followup-warning"><AlertCircle size={14} />{t.outdated}</p>}
             <h2>{t.link}</h2>
             {connection.url.startsWith("https://") ? (
               <>
@@ -101,6 +106,7 @@ export function ConnectClaude({ arabic, userId, canManage }: { arabic: boolean; 
             <h2>{t.examples}</h2>
             <ul>{[...t.exampleTeam, ...(canManage ? [t.exampleHr] : [])].map((example) => <li key={example}>{example}</li>)}</ul>
             <p>{t.automatic}</p>
+            <p>{t.caution}</p>
           </section>
         </div>
       )}

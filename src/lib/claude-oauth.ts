@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "crypto";
 import { db } from "@/lib/db";
+import { sessionUserSelect } from "@/lib/session";
 
 /** Sign-in for the Claude connector: a minimal OAuth 2.1 authorization server for exactly one client,
  * the hosted Claude apps. Requirements: https://claude.com/docs/connectors/building/authentication.
@@ -8,7 +9,9 @@ import { db } from "@/lib/db";
 
 export const CLAUDE_CLIENT_ID = "claude";
 export const CLAUDE_CALLBACK = "https://claude.ai/api/mcp/auth_callback";
-export const CONNECTOR_SCOPE = "followup";
+/** What the approval page grants today. Connections approved before it covered clients, accounts, reports
+ * and ads keep their stored "followup" scope, so they gain nothing until the employee approves again. */
+export const CONNECTOR_SCOPE = "dashboard";
 /** Remembers the connection request while the employee signs in with Google. */
 export const pendingConnectionCookie = "kaan_claude_connection";
 
@@ -54,7 +57,7 @@ export async function createConnectionCode(userId: string, { codeChallenge }: Co
   const code = secret();
   // Requests that were never finished, and connections unused for the whole refresh window.
   await db.claudeConnection.deleteMany({ where: { userId, OR: [{ refreshHash: null, codeExpiresAt: { lt: new Date() } }, { refreshExpiresAt: { lt: new Date() } }] } });
-  await db.claudeConnection.create({ data: { userId, codeHash: hash(code), codeChallenge, codeExpiresAt: later(CODE_MS) } });
+  await db.claudeConnection.create({ data: { userId, codeHash: hash(code), codeChallenge, codeExpiresAt: later(CODE_MS), scope: CONNECTOR_SCOPE } });
   return code;
 }
 
@@ -65,7 +68,7 @@ function newTokens() {
   const refresh = secret();
   return {
     data: { accessHash: hash(access), accessExpiresAt: later(ACCESS_MS), refreshHash: hash(refresh), refreshExpiresAt: later(REFRESH_MS) },
-    body: { access_token: access, token_type: "Bearer", expires_in: ACCESS_MS / 1000, refresh_token: refresh, scope: CONNECTOR_SCOPE },
+    body: { access_token: access, token_type: "Bearer", expires_in: ACCESS_MS / 1000, refresh_token: refresh },
   };
 }
 
@@ -79,7 +82,7 @@ export async function exchangeToken(form: URLSearchParams): Promise<TokenResult>
     if (form.get("redirect_uri") !== CLAUDE_CALLBACK) return { ok: false, error: "invalid_grant" };
     const codeChallenge = createHash("sha256").update(form.get("code_verifier") ?? "").digest("base64url");
     const { count } = await db.claudeConnection.updateMany({ where: { codeHash: hash(form.get("code") ?? ""), codeChallenge, codeExpiresAt: { gt: now } }, data: { ...tokens.data, codeHash: null } });
-    return count ? { ok: true, body: tokens.body } : { ok: false, error: "invalid_grant" };
+    return count ? { ok: true, body: { ...tokens.body, scope: CONNECTOR_SCOPE } } : { ok: false, error: "invalid_grant" };
   }
   if (form.get("grant_type") === "refresh_token") {
     const refreshHash = hash(form.get("refresh_token") ?? "");
@@ -96,7 +99,7 @@ export async function exchangeToken(form: URLSearchParams): Promise<TokenResult>
 export async function connectorUser(authorization: string | null) {
   const token = authorization?.match(/^Bearer (.+)$/i)?.[1];
   if (!token) return null;
-  const connection = await db.claudeConnection.findUnique({ where: { accessHash: hash(token) }, select: { accessExpiresAt: true, user: { select: { id: true, role: true, canManageAgreements: true } } } });
-  return connection?.accessExpiresAt && connection.accessExpiresAt > new Date() ? connection.user : null;
+  const connection = await db.claudeConnection.findUnique({ where: { accessHash: hash(token) }, select: { accessExpiresAt: true, scope: true, user: { select: sessionUserSelect } } });
+  return connection?.accessExpiresAt && connection.accessExpiresAt > new Date() ? { ...connection.user, fullAccess: connection.scope === CONNECTOR_SCOPE } : null;
 }
 export type ConnectorUser = NonNullable<Awaited<ReturnType<typeof connectorUser>>>;

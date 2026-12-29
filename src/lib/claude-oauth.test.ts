@@ -71,6 +71,8 @@ describe("connectorUser", () => {
     claudeConnection.findUnique.mockResolvedValue({ accessExpiresAt: new Date(Date.now() - 1000), user });
     expect(await connectorUser("Bearer t")).toBeNull();
     claudeConnection.findUnique.mockResolvedValue({ accessExpiresAt: new Date(Date.now() + 60_000), user });
-    expect(await connectorUser("Bearer t")).toEqual(user);
+    expect(await connectorUser("Bearer t")).toEqual({ ...user, fullAccess: false });
+    claudeConnection.findUnique.mockResolvedValue({ accessExpiresAt: new Date(Date.now() + 60_000), scope: "dashboard", user });
+    expect(await connectorUser("Bearer t")).toEqual({ ...user, fullAccess: true });
   });
 });

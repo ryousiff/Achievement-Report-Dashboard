@@ -33,10 +33,11 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Pr
             <h1>ربط كلود بالداشبورد</h1>
             <p>بحساب <b>{user.name ?? user.email}</b></p>
             <ul className="connect-lines">
-              <li>يجوف العملاء واتفاقاتهم في متابعة العملاء.</li>
-              <li>يعلّم البنود اللي خلصها الفريق، ويطلع اسمك عليها.</li>
-              <li>يكتب ملاحظات على البنود.</li>
-              {canManageAgreements(user) && <li>يضيف ويعدل اتفاقات العملاء.</li>}
+              <li>متابعة العملاء: يعرض الاتفاقات، ويسجل البنود المنجزة باسمك، ويكتب الملاحظات.</li>
+              {canManageAgreements(user) && <li>الاتفاقات: يضيف اتفاقات العملاء ويعدلها.</li>}
+              <li>التقارير: ينشئها ويعدلها ويحدّث بياناتها ويعتمدها، ويحذف غير المعتمد منها.</li>
+              <li>الإعلانات: يعرضها، ويضيف الإعلانات اليدوية ويعدلها ويحذفها، ويحدد الميزانية الشهرية.</li>
+              <li>العملاء: يضيفهم ويؤرشفهم، ويحذف المؤرشف منهم نهائيًا، ويعيّن حساباتهم ويزامن بياناتهم.</li>
             </ul>
             <form method="post" action="/api/oauth/authorize">
               {[...new URLSearchParams(query)].map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}

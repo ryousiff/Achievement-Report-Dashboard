@@ -3,10 +3,11 @@ import { z } from "zod";
 import { canManageAgreements } from "@/lib/access";
 import { agreementRecurrences, agreementSources, MAX_ITEM_NOTES, parseAgreementInput, WHOLE_AGREEMENT } from "@/lib/client-agreements";
 import { createAgreement, listAgreements, saveItemNotes, saveItemProgress, updateAgreement } from "@/lib/client-agreements-data";
+import { dashboardInstructions, registerDashboardTools } from "@/lib/claude-dashboard-tools";
 import type { ConnectorUser } from "@/lib/claude-oauth";
 import { db } from "@/lib/db";
 
-/** What Claude can do in "متابعة العملاء", as the employee who connected it. */
+/** What Claude can do as the employee who connected it: "متابعة العملاء" here, everything else in claude-dashboard-tools.ts. */
 
 const instructions = `Kaan's Achievement Dashboard, section "متابعة العملاء" (client follow-up): what each client agreed to, what is delivered, what is left.
 
@@ -20,6 +21,8 @@ Items counted automatically (Instagram posts, reports) are never recorded by han
 When an employee asks you to note something about an item (for example "اكتب ملاحظة على الريلز: بانتظار مواد العميل"), use set_item_note. Any item can have a note, including automatic ones. A note does not mark work as done.
 
 When HR gives you an invoice: list the items you read, with the period and how each will be tracked, wait for them to confirm, then call create_agreement. Never send prices, totals, tax or any amount.`;
+
+const followupOnly = `This employee approved the connection when it covered client follow-up only. If they ask for clients, accounts, reports or ads, tell them to open الإعدادات then ربط كلود in the dashboard, press "فصل كلود", and connect again to approve the rest.`;
 
 const itemFields = {
   title: z.string().describe("The item as the client agreed it. No amounts of money."),
@@ -75,7 +78,8 @@ function describeAgreement(agreement: Awaited<ReturnType<typeof listAgreements>>
 }
 
 export function createClaudeServer(user: ConnectorUser) {
-  const server = new McpServer({ name: "kaan-dashboard", title: "داشبورد كان", version: "1.0.0" }, { instructions });
+  const server = new McpServer({ name: "kaan-dashboard", title: "داشبورد كان", version: "1.1.0" }, { instructions: `${instructions}\n\n${user.fullAccess ? dashboardInstructions : followupOnly}` });
+  if (user.fullAccess) registerDashboardTools(server, user);
 
   server.registerTool("list_clients", {
     title: "List clients",
