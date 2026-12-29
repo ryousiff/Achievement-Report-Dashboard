@@ -16,8 +16,8 @@ const copy = {
     abilities: "ماذا يستطيع كلود؟",
     can: [
       ["متابعة العملاء", "يعرض ما أُنجز وما بقي، ويسجل البنود المنجزة باسمك، ويكتب الملاحظات."],
-      ["التقارير", "ينشئها وينسخها ويعدلها ويحدّث أرقامها ويعتمدها، ويحذف غير المعتمد منها."],
-      ["الإعلانات", "يعرض الصرف والنتائج، ويضيف الإعلانات اليدوية ويعدلها ويحذفها، ويحدد الميزانية الشهرية."],
+      ["التقارير", "ينشئها وينسخها ويعدلها ويحدّث أرقامها ويعتمدها، ويحذف غير المعتمد منها، ويعطيك رابط التقرير PDF."],
+      ["الإعلانات", "يعرض الصرف والنتائج، ويضيف الإعلانات اليدوية ويعدلها ويحذفها، ويحدد الميزانية الشهرية، ويعطيك رابط تقرير الشهر PDF."],
       ["العملاء", "يضيفهم ويؤرشفهم ويغيّر شعاراتهم ويزامن بياناتهم، ويحذف المؤرشف منهم نهائيًا."],
       ["حسابات العملاء", "يربط حسابات إنستغرام وفيسبوك وحساب الإعلانات بالعميل، ويلغي ربطها."],
     ],
@@ -37,8 +37,8 @@ const copy = {
     abilities: "What can Claude do?",
     can: [
       ["Client follow-up", "Shows what is done and what is left, records finished items under your name, and writes notes."],
-      ["Reports", "Creates, copies, edits, refreshes and approves them, and deletes those not approved."],
-      ["Ads", "Shows spend and results, adds, edits and deletes manual ads, and sets the monthly budget."],
+      ["Reports", "Creates, copies, edits, refreshes and approves them, deletes those not approved, and gives you a link to the PDF."],
+      ["Ads", "Shows spend and results, adds, edits and deletes manual ads, sets the monthly budget, and gives you a link to the month's PDF."],
       ["Clients", "Adds and archives them, changes logos, syncs their data, and permanently deletes archived ones."],
       ["Client accounts", "Links Instagram, Facebook and ad accounts to a client, and unlinks them."],
     ],
