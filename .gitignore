@@ -11,3 +11,9 @@ generated-reports/
 .DS_Store
 *.log
 tsconfig.tsbuildinfo
+
+# Database and storage backups: real client data, never commit (this repository is public)
+*.dump
+*.tar.gz
+*.sql
+!prisma/migrations/**/*.sql

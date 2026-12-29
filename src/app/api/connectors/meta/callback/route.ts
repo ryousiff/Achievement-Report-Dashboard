@@ -3,7 +3,7 @@ import { metaConnector } from "@/lib/connectors";
 import { requireFeature } from "@/lib/access";
 
 function redirectToWorkspace(result: "connected" | "error") {
-  const dashboardUrl = process.env.NEXTAUTH_URL || "https://slideshow-bluish-coveting.ngrok-free.dev";
+  const dashboardUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
   const url = new URL("/", dashboardUrl);
   url.searchParams.set("meta", result);
   return NextResponse.redirect(url);
