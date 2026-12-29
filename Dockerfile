@@ -2,8 +2,8 @@ FROM node:20-alpine
 
 WORKDIR /app
 
-# Makes the PDF files (src/lib/pdf.ts).
-RUN apk add --no-cache chromium ttf-dejavu
+# Chromium makes the PDF files (src/lib/pdf.ts); tini clears the processes it leaves behind.
+RUN apk add --no-cache chromium ttf-dejavu tini
 
 COPY package*.json ./
 RUN npm ci
@@ -24,4 +24,5 @@ ENV HOSTNAME=0.0.0.0
 
 EXPOSE 3000
 
+ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["npm", "run", "start"]
