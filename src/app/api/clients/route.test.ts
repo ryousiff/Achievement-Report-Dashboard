@@ -7,6 +7,8 @@ const mockDb = vi.hoisted(() => ({
     findMany: vi.fn(),
     create: vi.fn(),
   },
+  syncJob: { findMany: vi.fn() },
+  syncRun: { findMany: vi.fn() },
 }));
 
 const mockAccess = vi.hoisted(() => ({
@@ -38,9 +40,31 @@ function makePostRequest(body: unknown) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockDb.syncJob.findMany.mockResolvedValue([]);
+  mockDb.syncRun.findMany.mockResolvedValue([]);
 });
 
 describe("GET /api/clients", () => {
+  it("reads only the latest sync rows of each connection, never the whole history", async () => {
+    mockDb.client.findMany.mockResolvedValue([
+      { id: "client-1", name: "A", connections: [{ id: "conn-1", platform: "INSTAGRAM" }, { id: "conn-2", platform: "FACEBOOK" }] },
+    ]);
+    mockDb.syncJob.findMany.mockImplementation(async ({ where }) => [{ status: "RUNNING", type: where.connectionId }]);
+    mockDb.syncRun.findMany.mockResolvedValue([{ status: "SUCCEEDED" }]);
+
+    const { clients } = await (await GET(makeGetRequest())).json();
+
+    expect(clients[0].connections).toEqual([
+      { platform: "INSTAGRAM", syncJobs: [{ status: "RUNNING", type: "conn-1" }], syncRuns: [{ status: "SUCCEEDED" }] },
+      { platform: "FACEBOOK", syncJobs: [{ status: "RUNNING", type: "conn-2" }], syncRuns: [{ status: "SUCCEEDED" }] },
+    ]);
+    const select = mockDb.client.findMany.mock.calls[0][0].include.connections.select;
+    expect(select).not.toHaveProperty("syncJobs");
+    expect(select).not.toHaveProperty("syncRuns");
+    expect(mockDb.syncJob.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { connectionId: "conn-1" }, take: 1 }));
+    expect(mockDb.syncRun.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { connectionId: "conn-1" }, take: 3 }));
+  });
+
   it("returns active clients including those without any Instagram connection", async () => {
     mockDb.client.findMany.mockResolvedValue([
       {

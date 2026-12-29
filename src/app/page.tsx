@@ -609,6 +609,7 @@ export default function Home() {
   const [workspaceClients, setWorkspaceClients] = useState<WorkspaceClient[]>(
     [],
   );
+  const [clientsFailed, setClientsFailed] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [followupClientId, setFollowupClientId] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
@@ -656,8 +657,10 @@ export default function Home() {
       .catch(() => setServiceReady(false));
   }, []);
   const refreshClients = async () => {
-    const response = await fetch("/api/clients");
-    if (!response.ok) return [];
+    const response = await fetch("/api/clients").catch(() => null);
+    // Keep the clients already on screen: a failed request is not an empty workspace.
+    setClientsFailed(!response?.ok);
+    if (!response?.ok) return workspaceClients;
     const data = (await response.json()) as { clients?: WorkspaceClient[] };
     const clients = data.clients ?? [];
     setWorkspaceClients(clients);
@@ -1577,6 +1580,9 @@ export default function Home() {
             {toast}
           </div>
         )}
+        {clientsFailed && ["clients", "followup", "ads", "accounts"].includes(view) && (
+          <LoadFailed arabic={rtl} onRetry={() => void refreshClients()} />
+        )}
         {view === "dashboard" && (
           <Dashboard
             t={t}
@@ -1841,16 +1847,21 @@ function Dashboard({
     }>;
   } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
+  const loadDashboard = () => {
     setLoading(true);
+    setFailed(false);
     fetch("/api/dashboard")
-      .then((response) => (response.ok ? response.json() : null))
-      .then((payload) => {
-        if (payload) setData(payload as typeof data);
+      .then((response) => {
+        if (!response.ok) throw new Error(`Dashboard request failed: ${response.status}`);
+        return response.json();
       })
+      .then((payload) => setData(payload as typeof data))
+      .catch(() => setFailed(true))
       .finally(() => setLoading(false));
-  }, []);
+  };
+  useEffect(loadDashboard, []);
 
   const statusLabel = (status: string) => {
     if (status === "NEEDS_REVIEW") return t.needsReview;
@@ -1933,30 +1944,31 @@ function Dashboard({
           </button>
         </div>
       </section>
+      {failed && <LoadFailed arabic={rtl} onRetry={loadDashboard} />}
       <section className="metric-grid">
         <Metric
           label={t.activeClients}
-          value={loading ? "..." : formatValue(stats.activeClients)}
-          change={loading ? "" : newClientsChange}
+          value={loading ? "..." : !data ? "—" : formatValue(stats.activeClients)}
+          change={loading || !data ? "" : newClientsChange}
           Icon={Users}
         />
         <Metric
           label={t.reviewReports}
-          value={loading ? "..." : formatValue(stats.needsReview)}
-          change={loading ? "" : reviewChange}
+          value={loading ? "..." : !data ? "—" : formatValue(stats.needsReview)}
+          change={loading || !data ? "" : reviewChange}
           Icon={AlertCircle}
           warn={stats.needsReview > 0}
         />
         <Metric
           label={t.instagramAccounts}
-          value={loading ? "..." : formatValue(stats.instagramAccounts)}
-          change={loading ? "" : lastSyncChange}
+          value={loading ? "..." : !data ? "—" : formatValue(stats.instagramAccounts)}
+          change={loading || !data ? "" : lastSyncChange}
           Icon={Instagram}
         />
         <Metric
           label={t.completedReports}
-          value={loading ? "..." : formatValue(stats.completedThisMonth)}
-          change={loading ? "" : completedChange}
+          value={loading ? "..." : !data ? "—" : formatValue(stats.completedThisMonth)}
+          change={loading || !data ? "" : completedChange}
           Icon={CheckCircle2}
           warn={completedDiff < 0}
         />
@@ -1981,7 +1993,7 @@ function Dashboard({
             onClick={openAccounts}
           />
         ))}
-        {accounts.length === 0 && (
+        {accounts.length === 0 && !failed && (
           <p>{loading ? "جارٍ تحميل الحسابات..." : "لا توجد حسابات متصلة."}</p>
         )}
         <button className="btn quiet full-width" onClick={openAccounts}>
@@ -2009,11 +2021,30 @@ function Dashboard({
             open={t.open}
           />
         ))}
-        {recent.length === 0 && (
+        {recent.length === 0 && !failed && (
           <p>{loading ? "جارٍ تحميل التقارير..." : "لا توجد تقارير حديثة."}</p>
         )}
       </section>
     </>
+  );
+}
+
+/** Shown when a request fails, so a server problem never looks like missing data. */
+function LoadFailed({ arabic, onRetry }: { arabic: boolean; onRetry: () => void }) {
+  return (
+    <div className="notice" role="alert">
+      <div>
+        <strong>{arabic ? "تعذر تحميل البيانات" : "Could not load the data"}</strong>
+        <small>
+          {arabic
+            ? "المشكلة في الاتصال بالخادم، وليست في بياناتك. حاولي مرة أخرى بعد قليل."
+            : "The server did not respond properly. Your data is not affected. Try again shortly."}
+        </small>
+      </div>
+      <button className="btn quiet" onClick={onRetry}>
+        {arabic ? "إعادة المحاولة" : "Try again"}
+      </button>
+    </div>
   );
 }
 
@@ -2052,10 +2083,15 @@ function ReportsList({
     if (status === "DRAFT") return arabic ? "مسودة" : "Draft";
     return t.complete;
   };
+  const [failed, setFailed] = useState(false);
   const loadReports = () => {
     setLoading(true);
+    setFailed(false);
     return fetch("/api/reports")
-      .then((response) => (response.ok ? response.json() : null))
+      .then((response) => {
+        if (!response.ok) throw new Error(`Reports request failed: ${response.status}`);
+        return response.json();
+      })
       .then((data) => {
         const items = (data?.reports ?? []).map(
           (report: {
@@ -2076,6 +2112,7 @@ function ReportsList({
         );
         setReports(items);
       })
+      .catch(() => setFailed(true))
       .finally(() => setLoading(false));
   };
   useEffect(() => {
@@ -2131,6 +2168,7 @@ function ReportsList({
         </div>
       </section>
       {error && <div className="notice">{error}</div>}
+      {failed && <LoadFailed arabic={arabic} onRetry={() => void loadReports()} />}
       <div className="report-filters">
         <select
           value={clientFilter}
@@ -2192,7 +2230,7 @@ function ReportsList({
             </div>
           ))
         )}
-        {!loading && filtered.length === 0 && (
+        {!loading && !failed && filtered.length === 0 && (
           <p>{arabic ? "لا توجد تقارير مطابقة." : "No matching reports."}</p>
         )}
       </section>
@@ -7122,11 +7160,16 @@ function ConnectedAccounts({
   );
   const [error, setError] = useState("");
   const canRunBackfill = hasFeature(user, "run_historical_sync");
+  const [profilesState, setProfilesState] = useState<"loading" | "ready" | "failed">("loading");
   const refreshProfiles = async () => {
-    const response = await fetch("/api/meta-accounts");
-    if (!response.ok) return;
+    const response = await fetch("/api/meta-accounts").catch(() => null);
+    if (!response?.ok) {
+      setProfilesState("failed");
+      return;
+    }
     const data = (await response.json()) as { profiles?: MetaProfile[] };
     setProfiles(data.profiles ?? []);
+    setProfilesState("ready");
   };
   const [metaConfig, setMetaConfig] = useState({
     loginConfigIdConfigured: false,
@@ -7587,8 +7630,16 @@ function ConnectedAccounts({
           )}
         </section>
       )}
+      {profilesState === "failed" && (
+        <LoadFailed
+          arabic={t.dashboard === "الرئيسية"}
+          onRetry={() => void refreshProfiles()}
+        />
+      )}
       <section className="meta-profiles">
-        {profiles.length === 0 ? (
+        {profiles.length === 0 && profilesState !== "ready" ? (
+          profilesState === "loading" && <p>جارٍ تحميل الحسابات...</p>
+        ) : profiles.length === 0 ? (
           <div className="card meta-profile-empty">
             <h2>لا يوجد ملف Meta متصل</h2>
             <p>
