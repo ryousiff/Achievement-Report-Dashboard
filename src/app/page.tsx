@@ -3,6 +3,7 @@
 import { Fragment, type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ClientFollowup } from "./client-followup";
+import { ConnectClaude } from "./connect-claude";
 import { completedPeriod, type ReportPeriod, type ComparisonMode } from "@/lib/report-period";
 import { convertAdSpendToBhd, DEFAULT_SPONSORED_AD_CURRENCY } from "@/lib/sponsored-ads";
 import { DEFAULT_AD_BUDGET_CURRENCY } from "@/lib/ad-budget";
@@ -7845,11 +7846,12 @@ function SettingsPage({
 }) {
   const arabic = t.dashboard === "الرئيسية";
   const canManageUsers = hasFeature(user, "manage_users");
-  const [tab, setTab] = useState<"account" | "users" | "integrations">(
+  const [tab, setTab] = useState<"account" | "claude" | "users" | "integrations">(
     "account",
   );
   const tabs = [
     { id: "account" as const, label: arabic ? "الحساب" : "Account" },
+    { id: "claude" as const, label: arabic ? "ربط كلود" : "Connect Claude" },
     ...(canManageUsers
       ? [
           {
@@ -7888,6 +7890,13 @@ function SettingsPage({
       </div>
       {tab === "account" && (
         <AccountSettings t={t} user={user} onSignOut={onSignOut} />
+      )}
+      {tab === "claude" && (
+        <ConnectClaude
+          arabic={arabic}
+          userId={user.id}
+          canManage={Boolean(user.canManageAgreements)}
+        />
       )}
       {tab === "users" && canManageUsers && (
         <UsersSettings t={t} user={user} setToast={setToast} />
