@@ -2,6 +2,9 @@ FROM node:20-alpine
 
 WORKDIR /app
 
+# Makes the PDF files (src/lib/pdf.ts).
+RUN apk add --no-cache chromium ttf-dejavu
+
 COPY package*.json ./
 RUN npm ci
 
@@ -16,6 +19,8 @@ RUN mkdir -p .next/standalone/.next \
     && cp -r public .next/standalone/public
 
 ENV NODE_ENV=production
+# Listen on every address: Docker sets HOSTNAME to the container, and the PDF maker opens 127.0.0.1.
+ENV HOSTNAME=0.0.0.0
 
 EXPOSE 3000
 

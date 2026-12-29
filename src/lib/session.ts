@@ -4,16 +4,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { actingUser } from "@/lib/acting-user";
 import { db } from "@/lib/db";
 
-const sessionCookieName = "kaan_session";
+export const sessionCookieName = "kaan_session";
 const sessionDurationMs = 1000 * 60 * 60 * 12;
 
 function tokenHash(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
-export async function createSession(userId: string) {
+export async function createSession(userId: string, durationMs = sessionDurationMs) {
   const token = randomBytes(32).toString("base64url");
-  const expiresAt = new Date(Date.now() + sessionDurationMs);
+  const expiresAt = new Date(Date.now() + durationMs);
   await db.session.create({ data: { userId, tokenHash: tokenHash(token), expiresAt } });
   return { token, expiresAt };
 }
@@ -38,8 +38,10 @@ export async function getSessionUser(request: { cookies: { get(name: string): { 
   return { ...session.user, googleConnected: Boolean(session.user.googleRefreshToken) };
 }
 
+export const endSession = (token: string) => db.session.deleteMany({ where: { tokenHash: tokenHash(token) } });
+
 export async function clearSession(request: NextRequest, response: NextResponse) {
   const token = request.cookies.get(sessionCookieName)?.value;
-  if (token) await db.session.deleteMany({ where: { tokenHash: tokenHash(token) } });
+  if (token) await endSession(token);
   response.cookies.set(sessionCookieName, "", { httpOnly: true, expires: new Date(0), path: "/" });
 }

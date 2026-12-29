@@ -294,7 +294,7 @@ function normalizeLegacyMediaDisplay(title: string, value: unknown) {
     : display;
 }
 
-const copy = {
+export const copy = {
   AR: {
     workspace: "مساحة العمل",
     management: "إدارة",
@@ -568,7 +568,72 @@ type MetricKey = keyof typeof metricValues;
 
 
 
-export default function Home() {
+/** A saved report's sections, as the editor and the PDF show them. */
+export function savedReportBlocks(
+  blocks: Array<{ type: string; position: number; content: unknown }>,
+  t: Dictionary,
+): Block[] {
+  const typeMap: Record<string, BlockKind> = {
+    TEXT: "text",
+    KPI: "kpi",
+    CHART: "chart",
+    PLATFORM_ANALYTICS: "chart",
+    MEDIA: "media",
+    NOTES: "notes",
+    RECOMMENDATIONS: "notes",
+  };
+  return blocks.map((block) => {
+    const content = block.content as Record<string, unknown>;
+    return {
+      id: block.position + 1,
+      kind: typeMap[block.type] ?? "text",
+      refreshKey:
+        typeof content.refreshKey === "string" ? content.refreshKey : undefined,
+      title: typeof content.title === "string" ? content.title : t.text,
+      body: typeof content.body === "string" ? content.body : "",
+      page:
+        content.page === "cover" || content.page === "closing"
+          ? content.page
+          : undefined,
+      pageNote:
+        typeof content.pageNote === "string" ? content.pageNote : undefined,
+      presentation:
+        content.presentation === "cards" ||
+        content.presentation === "line" ||
+        content.presentation === "bar"
+          ? content.presentation
+          : undefined,
+      chart:
+        content.chart &&
+        typeof content.chart === "object" &&
+        !Array.isArray(content.chart)
+          ? (content.chart as ChartConfig)
+          : undefined,
+      mediaItems: Array.isArray(content.mediaItems)
+        ? (content.mediaItems as MediaPost[]).filter(
+            (item, index, items) =>
+              items.findIndex((candidate) => candidate.id === item.id) ===
+              index,
+          )
+        : undefined,
+      mediaDisplay: normalizeLegacyMediaDisplay(
+        typeof content.title === "string" ? content.title : t.text,
+        content.mediaDisplay,
+      ),
+      summary:
+        content.summary &&
+        typeof content.summary === "object" &&
+        !Array.isArray(content.summary)
+          ? (content.summary as MonthlySummary)
+          : undefined,
+      kpis: Array.isArray(content.kpis)
+        ? (content.kpis as Kpi[])
+        : undefined,
+    };
+  }) as Block[];
+}
+
+export function DashboardApp() {
   const [view, setView] = useState<View>("dashboard");
   const [language, setLanguage] = useState<Language>("AR");
   const [blocks, setBlocks] = useState<Block[]>([]);
@@ -1386,65 +1451,8 @@ export default function Home() {
       setSelectedReportId(null);
       return;
     }
-    const typeMap: Record<string, BlockKind> = {
-      TEXT: "text",
-      KPI: "kpi",
-      CHART: "chart",
-      PLATFORM_ANALYTICS: "chart",
-      MEDIA: "media",
-      NOTES: "notes",
-      RECOMMENDATIONS: "notes",
-    };
-    const loadedBlocks = report.blocks.map((block) => {
-      const content = block.content as Record<string, unknown>;
-      return {
-        id: block.position + 1,
-        kind: typeMap[block.type] ?? "text",
-        refreshKey:
-          typeof content.refreshKey === "string" ? content.refreshKey : undefined,
-        title: typeof content.title === "string" ? content.title : t.text,
-        body: typeof content.body === "string" ? content.body : "",
-        page:
-          content.page === "cover" || content.page === "closing"
-            ? content.page
-            : undefined,
-        pageNote:
-          typeof content.pageNote === "string" ? content.pageNote : undefined,
-        presentation:
-          content.presentation === "cards" ||
-          content.presentation === "line" ||
-          content.presentation === "bar"
-            ? content.presentation
-            : undefined,
-        chart:
-          content.chart &&
-          typeof content.chart === "object" &&
-          !Array.isArray(content.chart)
-            ? (content.chart as ChartConfig)
-            : undefined,
-        mediaItems: Array.isArray(content.mediaItems)
-          ? (content.mediaItems as MediaPost[]).filter(
-              (item, index, items) =>
-                items.findIndex((candidate) => candidate.id === item.id) ===
-                index,
-            )
-          : undefined,
-        mediaDisplay: normalizeLegacyMediaDisplay(
-          typeof content.title === "string" ? content.title : t.text,
-          content.mediaDisplay,
-        ),
-        summary:
-          content.summary &&
-          typeof content.summary === "object" &&
-          !Array.isArray(content.summary)
-            ? (content.summary as MonthlySummary)
-            : undefined,
-        kpis: Array.isArray(content.kpis)
-          ? (content.kpis as Kpi[])
-          : undefined,
-      };
-    });
-    setBlocks(loadedBlocks as Block[]);
+    const loadedBlocks = savedReportBlocks(report.blocks, t);
+    setBlocks(loadedBlocks);
     const needsComparisonRefresh =
       report.status !== "APPROVED" &&
       report.status !== "EXPORTED" &&
@@ -4490,7 +4498,7 @@ function ApprovalOverrideDialog({
   );
 }
 
-type SlideOrientation = "landscape" | "portrait";
+export type SlideOrientation = "landscape" | "portrait";
 const SLIDE_SIZE: Record<SlideOrientation, { width: number; height: number }> = {
   landscape: { width: 1280, height: 720 },
   portrait: { width: 720, height: 1280 },
@@ -4649,7 +4657,7 @@ function Slide({
   );
 }
 
-function ReportPreview({
+export function ReportPreview({
   t,
   reportId,
   reportTitle,
@@ -4659,6 +4667,7 @@ function ReportPreview({
   clientLogo,
   clientName,
   blocks,
+  initialOrientation = "landscape",
   onClose,
 }: {
   t: Dictionary;
@@ -4670,10 +4679,11 @@ function ReportPreview({
   clientLogo?: string | null;
   clientName?: string | null;
   blocks: Block[];
+  initialOrientation?: SlideOrientation;
   onClose: () => void;
 }) {
   void clientId;
-  const [orientation, setOrientation] = useState<SlideOrientation>("landscape");
+  const [orientation, setOrientation] = useState<SlideOrientation>(initialOrientation);
   const printReport = async () => {
     if (reportId)
       await fetch(`/api/reports/${reportId}/export`, {
@@ -6482,7 +6492,7 @@ type AdsReportCampaign = {
   ads: AdsReportAd[];
 };
 
-type AdsReportResponse = {
+export type AdsReportResponse = {
   year: number;
   month: number;
   status: "READY" | "UNAVAILABLE" | "ERROR";
@@ -6911,13 +6921,14 @@ function buildAdJourneyRows(campaign: AdsReportCampaign, manualAds: SponsoredAd[
   return rows;
 }
 
-function AdsReportPreview({
+export function AdsReportPreview({
   t,
   clientName,
   clientLogo,
   year,
   month,
   report,
+  initialOrientation = "landscape",
   onClose,
 }: {
   t: Dictionary;
@@ -6926,9 +6937,10 @@ function AdsReportPreview({
   year: number;
   month: number;
   report: AdsReportResponse;
+  initialOrientation?: SlideOrientation;
   onClose: () => void;
 }) {
-  const [orientation, setOrientation] = useState<SlideOrientation>("landscape");
+  const [orientation, setOrientation] = useState<SlideOrientation>(initialOrientation);
   const titleLines = ["تقرير الإعلانات", `لشهر ${monthNamesAr[month - 1]} ${year}`];
   const footerTitle = `${titleLines.join(" ")}${clientName ? ` - ${clientName}` : ""}`;
   const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();

@@ -11,6 +11,7 @@ const db = vi.hoisted(() => ({
   session: { findUnique: vi.fn() },
 }));
 vi.mock("@/lib/db", () => ({ db }));
+vi.mock("@/lib/pdf", () => ({ pdfAvailable: () => true }));
 
 import { callRoute } from "@/lib/acting-user";
 import type { ConnectorUser } from "@/lib/claude-oauth";
@@ -57,6 +58,13 @@ describe("connector tools", () => {
     expect(result.isError).toBe(true);
     expect(JSON.stringify(result.content)).toContain("12");
     expect(db.socialConnection.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("gives a PDF link without changing the report", async () => {
+    db.report.findFirst.mockResolvedValue({ id: "r1", title: "R", status: "DRAFT", updatedAt: new Date(), blocks: [], client: { id: "c1", name: "A" } });
+    const result = await (await connect(user)).callTool({ name: "get_report_pdf", arguments: { reportId: "r1", orientation: "portrait" } });
+    expect(JSON.stringify(result.content)).toContain("/api/reports/r1/pdf?orientation=portrait");
+    expect(db.report.update).not.toHaveBeenCalled();
   });
 
   it.each(["APPROVED", "EXPORTED"])("does not change an %s report", async (status) => {
