@@ -1,4 +1,4 @@
-import { google } from "googleapis";
+import { google } from "@/lib/google-apis";
 import { db } from "@/lib/db";
 import { getGoogleAuthClient, GoogleReconnectRequiredError, hasExportScope } from "@/lib/google";
 

@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "crypto";
-import { google } from "googleapis";
+import { google } from "@/lib/google-apis";
 import { db } from "@/lib/db";
 import { decryptToken, encryptToken } from "@/lib/token-encryption";
 
