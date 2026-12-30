@@ -36,7 +36,7 @@ export function parseGoogleSignInState(state: string) {
     throw new Error("Sign-in state signature is invalid.");
   }
   const value = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as GoogleSignInState;
-  if (!value.nonce || !Number.isSafeInteger(value.expiresAt) || value.expiresAt <= Date.now()) throw new Error("Sign-in state has expired.");
+  if (!value.nonce || !Number.isSafeInteger(value.expiresAt) || value.expiresAt <= Date.now()) throw new GoogleSignInError("expired", "Sign-in state has expired.");
   return value;
 }
 
@@ -79,10 +79,15 @@ export async function verifyGoogleIdToken(idToken: string): Promise<VerifiedGoog
   return { subject: payload.sub, email: payload.email, emailVerified: payload.email_verified === true, hd: payload.hd, name: payload.name, nonce: payload.nonce };
 }
 
+/** Why a sign-in failed, as a short code that is safe to put in the address bar. */
+export class GoogleSignInError extends Error {
+  constructor(readonly reason: "domain" | "expired", message: string) { super(message); }
+}
+
 export function assertWorkspaceDomain(identity: { email: string; hd?: string }) {
   if (!requiredDomain) return;
   if (identity.hd !== requiredDomain && !identity.email.toLowerCase().endsWith(`@${requiredDomain.toLowerCase()}`)) {
-    throw new Error(`Only @${requiredDomain} accounts are allowed.`);
+    throw new GoogleSignInError("domain", `Only @${requiredDomain} accounts are allowed.`);
   }
 }
 

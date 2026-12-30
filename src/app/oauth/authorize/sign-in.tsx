@@ -12,7 +12,7 @@ export function ConnectSignIn({ googleHref, googleFailed }: { googleHref: string
     setError("");
     const response = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: form.get("email"), password: form.get("password") }) }).catch(() => null);
     if (response?.ok) return window.location.reload();
-    setError("البريد أو كلمة المرور غير صحيحة.");
+    setError(response?.status === 401 ? "البريد أو كلمة المرور غير صحيحة." : "تعذر الاتصال بالخادم. جربي بعد قليل.");
     setSubmitting(false);
   };
   return (
