@@ -1,19 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireFeature } from "@/lib/access";
-import { exchangeGoogleCode, saveGoogleToken } from "@/lib/google";
+import { exchangeGoogleCode, GoogleSignInError, saveGoogleToken } from "@/lib/google";
 
-function redirect(result: "connected" | "error") {
+function redirect(result: "connected" | "error", reason?: "cancelled" | "domain" | "signed-out") {
   const base = process.env.NEXTAUTH_URL || "http://localhost:3000";
-  return NextResponse.redirect(new URL(`/?google=${result}`, base).toString());
+  return NextResponse.redirect(new URL(`/?google=${result}${reason ? `&reason=${reason}` : ""}`, base).toString());
 }
 
 export async function GET(request: NextRequest) {
   const user = await requireFeature(request, "export_report");
-  if (!user) return redirect("error");
+  if (!user) return redirect("error", "signed-out");
   const code = request.nextUrl.searchParams.get("code");
   const error = request.nextUrl.searchParams.get("error");
-  if (error || !code) return redirect("error");
+  if (error || !code) {
+    console.error("GOOGLE CALLBACK ERROR:", error ?? "Google returned no code.");
+    return redirect("error", error === "access_denied" ? "cancelled" : undefined);
+  }
   try {
     const tokens = await exchangeGoogleCode(code);
     if (!tokens.refreshToken) {
@@ -26,6 +29,6 @@ export async function GET(request: NextRequest) {
     return redirect("connected");
   } catch (callbackError) {
     console.error("GOOGLE CALLBACK ERROR:", callbackError instanceof Error ? callbackError.message : callbackError);
-    return redirect("error");
+    return redirect("error", callbackError instanceof GoogleSignInError ? "domain" : undefined);
   }
 }

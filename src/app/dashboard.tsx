@@ -640,6 +640,7 @@ export function DashboardApp() {
   const [blank, setBlank] = useState(false);
   const [serviceReady, setServiceReady] = useState<boolean | null>(null);
   const [toast, setToast] = useState("");
+  const [signInNotice, setSignInNotice] = useState("");
   const [generatingReport, setGeneratingReport] = useState(false);
   const [kpiPickerOpen, setKpiPickerOpen] = useState(false);
   const [kpiTargetBlockId, setKpiTargetBlockId] = useState<number | null>(null);
@@ -701,16 +702,17 @@ export function DashboardApp() {
     window.history.replaceState({}, "", window.location.pathname);
   }, [t]);
   useEffect(() => {
-    const result = new URLSearchParams(window.location.search).get("google");
+    const params = new URLSearchParams(window.location.search);
+    const result = params.get("google");
     if (!result) return;
+    // Shown on the sign-in screen, where the toast below does not appear.
+    if (result === "error") setSignInNotice(googleError(params.get("reason"), rtl));
     setToast(
       result === "connected"
         ? rtl
           ? "تم ربط حساب Google."
           : "Google account connected."
-        : rtl
-          ? "تعذر ربط Google. راجعي سجلات الخادم."
-          : "Google connection failed. Check server logs.",
+        : googleError(params.get("reason"), rtl),
     );
     window.history.replaceState({}, "", window.location.pathname);
   }, [t]);
@@ -724,6 +726,7 @@ export function DashboardApp() {
   }, []);
   const refreshClients = async () => {
     const response = await fetch("/api/clients").catch(() => null);
+    if (response?.status === 401) reportSignedOut();
     // Keep the clients already on screen: a failed request is not an empty workspace.
     setClientsFailed(!response?.ok);
     if (!response?.ok) return workspaceClients;
@@ -789,14 +792,34 @@ export function DashboardApp() {
     setLastSyncedAt(now);
     return now;
   };
-  useEffect(() => {
+  const [userFailed, setUserFailed] = useState(false);
+  const loadUser = () => {
+    setUserFailed(false);
     fetch("/api/auth/me")
-      .then((response) => (response.ok ? response.json() : null))
+      .then((response) => {
+        if (response.status === 401) return null;
+        if (!response.ok) throw new Error(`Session request failed: ${response.status}`);
+        return response.json();
+      })
       .then((data: { user?: WorkspaceUser } | null) =>
         setUser(data?.user ?? null),
       )
-      .catch(() => setUser(null));
-  }, []);
+      // A failed check does not mean signed out.
+      .catch(() => setUserFailed(true));
+  };
+  useEffect(loadUser, []);
+  useEffect(() => {
+    const signOut = () => {
+      setSignInNotice(
+        rtl
+          ? "انتهت الجلسة. سجّلي الدخول مرة أخرى."
+          : "Your session ended. Sign in again.",
+      );
+      setUser(null);
+    };
+    window.addEventListener(signedOutEvent, signOut);
+    return () => window.removeEventListener(signedOutEvent, signOut);
+  }, [rtl]);
   useEffect(() => {
     if (user) void refreshClients();
   }, [user]);
@@ -1501,13 +1524,24 @@ export function DashboardApp() {
     { id: "accounts" as const, icon: Link2, label: t.accounts },
     { id: "settings" as const, icon: Settings, label: t.settings },
   ];
-  if (user === undefined) return <div className="auth-loading" />;
+  if (user === undefined)
+    return userFailed ? (
+      <main className="auth-shell" dir={rtl ? "rtl" : "ltr"}>
+        <LoadFailed arabic={rtl} onRetry={loadUser} />
+      </main>
+    ) : (
+      <div className="auth-loading" />
+    );
   if (!user)
     return (
       <SignIn
         language={language}
         onLanguageChange={setLanguage}
-        onSignedIn={setUser}
+        notice={signInNotice}
+        onSignedIn={(signedIn) => {
+          setSignInNotice("");
+          setUser(signedIn);
+        }}
       />
     );
 
@@ -1863,6 +1897,7 @@ function Dashboard({
     setFailed(false);
     fetch("/api/dashboard")
       .then((response) => {
+        if (response.status === 401) reportSignedOut();
         if (!response.ok) throw new Error(`Dashboard request failed: ${response.status}`);
         return response.json();
       })
@@ -2038,6 +2073,10 @@ function Dashboard({
   );
 }
 
+/** The session ended (12 hours) while the page was open: go back to the sign-in screen and say so. */
+const signedOutEvent = "kaan:signed-out";
+const reportSignedOut = () => window.dispatchEvent(new Event(signedOutEvent));
+
 /** Shown when a request fails, so a server problem never looks like missing data. */
 function LoadFailed({ arabic, onRetry }: { arabic: boolean; onRetry: () => void }) {
   return (
@@ -2098,6 +2137,7 @@ function ReportsList({
     setFailed(false);
     return fetch("/api/reports")
       .then((response) => {
+        if (response.status === 401) reportSignedOut();
         if (!response.ok) throw new Error(`Reports request failed: ${response.status}`);
         return response.json();
       })
@@ -5499,11 +5539,24 @@ function KpiPicker({
   );
 }
 
+function googleError(reason: string | null, arabic: boolean) {
+  const [ar, en] =
+    {
+      "signed-out": ["انتهت الجلسة. سجّلي الدخول، وبعدها اربطي Google من الإعدادات.", "Your session ended. Sign in, then connect Google from Settings."],
+      cancelled: ["ألغي الدخول بحساب Google.", "Google sign-in was cancelled."],
+      domain: ["الدخول بحسابات العمل فقط. اختاري حساب Google الخاص بكان.", "Only work accounts can sign in. Choose your Kaan Google account."],
+      expired: ["انتهت مهلة الدخول بحساب Google. حاولي مرة أخرى.", "Google sign-in timed out. Try again."],
+    }[reason ?? ""] ?? ["تعذر الربط بحساب Google. حاولي مرة أخرى.", "Could not connect to Google. Try again."];
+  return arabic ? ar : en;
+}
+
 function SignIn({
+  notice,
   language,
   onLanguageChange,
   onSignedIn,
 }: {
+  notice: string;
   language: Language;
   onLanguageChange: (language: Language) => void;
   onSignedIn: (user: WorkspaceUser) => void;
@@ -5557,6 +5610,11 @@ function SignIn({
             ? "سجّلي الدخول للوصول إلى تقارير العملاء."
             : "Sign in to access your clients’ reports."}
         </p>
+        {notice && !error && (
+          <div className="auth-error" role="alert">
+            {notice}
+          </div>
+        )}
         <a className="btn quiet full-width auth-google" href="/api/auth/google">
           <Link2 size={16} />
           {rtl
@@ -7176,6 +7234,7 @@ function ConnectedAccounts({
   const [profilesState, setProfilesState] = useState<"loading" | "ready" | "failed">("loading");
   const refreshProfiles = async () => {
     const response = await fetch("/api/meta-accounts").catch(() => null);
+    if (response?.status === 401) reportSignedOut();
     if (!response?.ok) {
       setProfilesState("failed");
       return;
